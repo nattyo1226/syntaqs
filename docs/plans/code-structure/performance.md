@@ -9,10 +9,10 @@ the loops and data structures.
 
 ## [P1] PERF-01 Reject impossible vector shapes before expansion
 
-At the reviewed revision, [composite vector export](../../../crates/syntaqs-export/src/vector/export.rs#L90-L99)
+At the reviewed revision, [composite vector export](../../../crates/syntaqs-export/src/vector/export.rs#L87-L98)
 first called `State::coordinates`. The [tensor traversal](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L36-L84)
 could insert every digit tuple into a tree before [coordinate export](../../../crates/syntaqs-export/src/vector/export.rs#L13-L28)
-checked the axis length and [dense storage](../../../crates/syntaqs-export/src/backend/vec.rs#L7-L19)
+checked the axis length and [dense storage](../../../crates/syntaqs-export/src/backend/vec.rs#L10-L22)
 checked the byte size. For N spin-half factors in `Up + Down`, this meant
 `2^N` entries with N digits each before a predictable error. The existing
 [overflow test](../../../crates/syntaqs-export/tests/contracts.rs#L251-L269)
@@ -99,13 +99,12 @@ to account for adjoint orientation and summand multiplicity.
 
 ## [P2] PERF-04 Skip shared empty subspaces in leaf queries
 
-[Tensor metadata](../../../crates/syntaqs-core/src/space.rs#L488-L505) already
-knows which subtrees have zero factors. [Dimension queries](../../../crates/syntaqs-core/src/space.rs#L413-L456)
-still traverse [every child](../../../crates/syntaqs-core/src/space.rs#L597-L607).
-[Basis enumeration](../../../crates/syntaqs-core/src/basis/enumeration.rs#L14-L25)
-owns a second depth-first traversal. [State coordinates](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L210-L218)
-and [matrix metadata](../../../crates/syntaqs-export/src/matrix/export.rs#L84-L94)
-also count indices.
+**Resolved in [Phase 4](phase-4/README.md).** Dimension queries and
+basis enumeration previously traversed every occurrence of an empty
+subtree. [Dimension queries](../../../crates/syntaqs-core/src/space.rs#L425-L471)
+now use the stored factor count, as do state coordinates and matrix metadata.
+[Basis enumeration](../../../crates/syntaqs-core/src/basis/enumeration.rs#L14-L18)
+uses the shared [leaf iterator](../../../crates/syntaqs-core/src/space.rs#L607-L644).
 
 Start at `HilbertSpace::<usize>::unit()` and repeat `h = h.tensor(&h)?`.
 Each level adds one stored node and no leaves. Walking both branches visits
@@ -116,11 +115,11 @@ Each level adds one stored node and no leaves. Walking both branches visits
 | ---: | ---: | ---: | ---: | ---: |
 | Median of three calls | 11.3 µs | 80.0 µs | 652 µs | 6.37 ms |
 
-- [ ] Let the factor count drive checked dimension calculation. Skip
+- [x] Let the factor count drive checked dimension calculation. Skip
   zero-factor subtrees in the shared leaf iterator and use it for basis
   collection. Keep `children()` faithful to the stored grouping, including
   empty sites used by [geometry](../../design/geometry.md#3-spaces-and-local-factors).
-- [ ] Test a deeply shared unit and a nonempty factor surrounded by
+- [x] Test a deeply shared unit and a nonempty factor surrounded by
   shared units. Assert dimension, lazy enumeration, factor order, and the
   one-element unit basis. Count work without imposing a timing threshold.
   A unit must never query a failing primitive dimension.

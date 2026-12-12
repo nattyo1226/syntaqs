@@ -1,6 +1,6 @@
 //! Internal storage construction contracts and allocation checks.
 
-use crate::ExportError;
+use crate::{ExportError, matrix::metadata::Storage};
 use std::alloc::Layout;
 
 #[cfg(feature = "ndarray")]
@@ -9,6 +9,8 @@ mod ndarray;
 mod sprs;
 pub(crate) mod vec;
 
+type FlatEntry<C> = Result<(usize, C), syntaqs_core::space::DimensionOverflow>;
+
 // Storage adapters share coordinate extraction, metadata and precision handling.
 pub(crate) trait VectorStorage<C>: Sized {
     // Check the destination shape before evaluating an expression.
@@ -16,11 +18,12 @@ pub(crate) trait VectorStorage<C>: Sized {
 
     fn build(
         dimension: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = FlatEntry<C>>,
     ) -> Result<Self, ExportError>;
 }
 
 pub(crate) trait MatrixStorage<C>: Sized {
+    const STORAGE: Storage;
     type Builder: MatrixBuilder<C, Output = Self>;
     fn builder(dimension: usize) -> Result<Self::Builder, ExportError>;
 }
@@ -30,7 +33,7 @@ pub(crate) trait MatrixBuilder<C> {
     fn column(
         &mut self,
         col: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = FlatEntry<C>>,
     ) -> Result<(), ExportError>;
     fn finish(self) -> Result<Self::Output, ExportError>;
 }

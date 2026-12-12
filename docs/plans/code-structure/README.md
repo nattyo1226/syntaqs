@@ -18,6 +18,8 @@ now passes the original regression cases with scaled composite contractions.
 [Phase 1](phase-1/README.md) covers ARCH-02, BUG-01 and BUG-02.
 [Phase 2](phase-2/README.md) covers ARCH-01, ARCH-05, ARCH-06, PERF-07 and PERF-08.
 [Phase 3](phase-3/README.md) covers ARCH-03, PERF-05 and PERF-06.
+[Phase 4](phase-4/README.md) covers PERF-04, ARCH-04 and ARCH-07, including
+the change to `MatrixMetadata::layout()`. All P1 and P2 items are complete.
 
 ## Priorities
 

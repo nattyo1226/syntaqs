@@ -12,16 +12,9 @@ use alloc::{vec, vec::Vec};
 type BasisElement<T> = Result<T, BasisError>;
 
 pub(super) fn collect_leaves<I>(space: &HilbertSpace<I>) -> Vec<&HilbertSpace<I>> {
-    let mut pending = vec![space];
-    let mut result = Vec::new();
-    while let Some(space) = pending.pop() {
-        if space.factor_index().is_some() {
-            result.push(space);
-        } else {
-            pending.extend(space.children().rev());
-        }
-    }
-    result
+    let mut factors = Vec::with_capacity(space.factor_count());
+    factors.extend(space.leaves());
+    factors
 }
 
 pub(super) fn local_size<P: Dimension>(count: usize) -> Result<Option<usize>, BasisError> {

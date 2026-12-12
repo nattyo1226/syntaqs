@@ -63,22 +63,18 @@ reconstructed children directly, mixing shape IDs and factor positions.
 
 ## [P2] ARCH-04 Give core sole ownership of flat coordinate numbering
 
-[Coordinates::flat_entries](../../../crates/syntaqs-core/src/basis.rs#L140-L160)
-and [export's flat_index](../../../crates/syntaqs-export/src/coordinates.rs#L6-L28)
-each encode rightmost-fastest numbering and overflow checks. The
-[borrowed vector path](../../../crates/syntaqs-export/src/vector/export.rs#L31-L52)
-uses the former, while [owned vectors](../../../crates/syntaqs-export/src/vector/export.rs#L13-L28)
-and [matrix columns](../../../crates/syntaqs-export/src/matrix/export.rs#L92-L96)
-use the latter. Only one copy includes explicit digit validation.
-No mismatched result was observed for valid coordinates.
+**Resolved in [Phase 4](phase-4/README.md).** Core and export previously
+implemented rightmost-fastest numbering and overflow checks separately.
+No mismatch was observed for valid coordinates.
 
-- [ ] Supply a consuming flat-entry iterator alongside the
-  borrowed one, sharing one checked fold in core. Export can then restrict
-  itself to shape, storage and backend errors. Preserve coefficient moves
-  without `Clone`, exact iterator length and per-entry overflow even if the
-  total dimension does not fit. Compare owned and borrowed paths on empty,
-  nested, nonorthogonal and graded examples, including a leading-zero key.
-  [Coordinate numbering contract](../../design/basis.md#72-coordinate-interpretation-and-indices)
+- [x] [Core](../../../crates/syntaqs-core/src/basis.rs) shares one checked
+  calculation between borrowed and consuming iterators. The latter moves
+  coefficients without `Clone`. [Vector export](../../../crates/syntaqs-export/src/vector/export.rs)
+  and [matrix columns](../../../crates/syntaqs-export/src/matrix/export.rs)
+  consume these iterators directly.
+- [x] Verify the [coordinate numbering contract](../../design/basis.md#72-coordinate-interpretation-and-indices)
+  for unit and empty inputs, nested and graded spaces, nonorthogonal bases,
+  leading zeros, exact iterator lengths and per-entry overflow.
 
 ## [P2] ARCH-05 Make the core and Lie integration boundary explicit
 
@@ -127,22 +123,17 @@ only parity classification for these operator-only calculations.
 
 ## [P2] ARCH-07 Make matrix layout describe the selected container
 
-[MatrixMetadata::layout](../../../crates/syntaqs-export/src/matrix/metadata.rs#L38-L46)
-always returns `RowMajor`. The [shared constructor](../../../crates/syntaqs-export/src/matrix/export.rs#L46-L56)
-also supplies this method on a [compressed sparse column (CSC) result](../../../crates/syntaqs-export/src/backend/sprs.rs#L68-L76).
-Exporting local spin-half `Sp` with `SzBasis` to `sprs::CsMat` yielded
-`metadata().layout() == RowMajor` and `data().storage() == CSC`.
+**Resolved in [Phase 4](phase-4/README.md).** A spin-half `Sp` exported
+with `SzBasis` previously reported row-major layout even though the data
+was correctly stored as compressed sparse columns.
 
-The [contract](../../design/export.md#22-exported-and-metadata) limits the
-meaning of `layout()` to dense output. The stored entries and orientation
-were correct. Generic code can nevertheless ask for the wrong interpretation
-because the metadata carries no storage distinction.
-
-- [ ] Associate physical layout with the backend or expose
-  a storage-aware query on the paired result. Keep mathematical row/column
-  order, tensor digit order and storage format separate. Plan compatibility
-  for the existing dense method. Verify an asymmetric matrix through Vec,
-  ndarray, Vec-to-ndarray and CSC, including a caller that extracts metadata.
+- [x] Record [backend storage](../../../crates/syntaqs-export/src/backend.rs)
+  in [matrix metadata](../../../crates/syntaqs-export/src/matrix/metadata.rs).
+  The [export contract](../../design/export.md#22-exported-and-metadata)
+  distinguishes dense layout from CSC. The return type of `layout()` changed
+  to `Option<Layout>`.
+- [x] Verify asymmetric matrices through Vec, direct ndarray, Vec-to-ndarray
+  and CSC, including [extracted metadata](../../../crates/syntaqs-export/tests/exports.rs).
 
 ## [P3] ARCH-08 Share spin-chain pairing and validation policy
 

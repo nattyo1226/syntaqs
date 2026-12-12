@@ -194,6 +194,7 @@ Coordinates does not retain a primitive type parameter. If B implements Basis fo
 - basis(), space(), factor_count(), and dim_local() expose basis/space/order interpretation.
 - entries() returns unique `(&[usize],&C)` in basis order, one local basis digit per ordered factor. Local expressions have one digit; zero-factor spaces an empty sequence.
 - flat_entries() yields `Result<(usize,&C),DimensionOverflow>` using rightmost-fastest mixed radix and per-entry overflow checks. The empty index is zero.
+- `into_flat_entries()` moves each coefficient without a `Clone` bound and yields `Result<(usize, C), DimensionOverflow>`. Both flat iterators report the exact remaining length and use the same checked calculation.
 - dim() checks total coordinate dimension. Retaining/enumerating entries or expanding does not need that dimension to fit; small flat indices can remain available despite global overflow.
 - len()/is_empty() describe stored entries; into_entries() moves digit sequences and coefficients out in basis order.
 

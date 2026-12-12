@@ -1,6 +1,7 @@
 use crate::{
     Export, ExportError, Exported, MatrixMetadata, VectorMetadata,
     backend::{MatrixBuilder, MatrixStorage, VectorStorage, vec::DenseBuilder},
+    matrix::metadata::Storage,
 };
 use ndarray::{Array1, Array2};
 use num_traits::Zero;
@@ -55,7 +56,7 @@ impl<C: Zero> VectorStorage<C> for Array1<C> {
 
     fn build(
         dimension: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = super::FlatEntry<C>>,
     ) -> Result<Self, ExportError> {
         vector(Vec::build(dimension, entries)?, dimension)
     }
@@ -63,6 +64,7 @@ impl<C: Zero> VectorStorage<C> for Array1<C> {
 
 pub(crate) struct ArrayBuilder<C>(DenseBuilder<C>);
 impl<C: Zero> MatrixStorage<C> for Array2<C> {
+    const STORAGE: Storage = <Vec<C> as MatrixStorage<C>>::STORAGE;
     type Builder = ArrayBuilder<C>;
     fn builder(dimension: usize) -> Result<Self::Builder, ExportError> {
         Ok(ArrayBuilder(Vec::builder(dimension)?))
@@ -73,7 +75,7 @@ impl<C> MatrixBuilder<C> for ArrayBuilder<C> {
     fn column(
         &mut self,
         col: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = super::FlatEntry<C>>,
     ) -> Result<(), ExportError> {
         self.0.column(col, entries)
     }

@@ -7,10 +7,20 @@ pub enum Layout {
     RowMajor,
 }
 
+/// Physical representation of an exported matrix, independent of basis order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Storage {
+    /// Dense entries in the specified memory layout.
+    Dense(Layout),
+    /// Compressed sparse columns.
+    Csc,
+}
+
 /// Shape, borrowed state basis and selected action space of a matrix.
 ///
 /// Input and output use the same state basis and ordered factor space.
 pub struct MatrixMetadata<'b, S, B, H = ()> {
+    pub(crate) storage: Storage,
     pub(crate) basis: &'b B,
     pub(crate) space: H,
     pub(crate) dimension: usize,
@@ -40,9 +50,16 @@ impl<'b, S, B, H> MatrixMetadata<'b, S, B, H> {
     pub fn shape(&self) -> [usize; 2] {
         [self.dimension; 2]
     }
-    /// Returns the dense export's memory layout.
-    pub fn layout(&self) -> Layout {
-        Layout::RowMajor
+    /// Returns the storage format selected by the exporting backend.
+    pub fn storage(&self) -> Storage {
+        self.storage
+    }
+    /// Returns the dense memory layout, or `None` for sparse storage.
+    pub fn layout(&self) -> Option<Layout> {
+        match self.storage {
+            Storage::Dense(layout) => Some(layout),
+            Storage::Csc => None,
+        }
     }
     /// Returns the number of basic factors in tensor order.
     pub fn factor_count(&self) -> usize {

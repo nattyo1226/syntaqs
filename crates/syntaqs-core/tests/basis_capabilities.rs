@@ -477,11 +477,18 @@ impl Basis<Large, f64> for LargeBasis {
 
 #[test]
 fn unit_space_does_not_request_an_unused_local_dimension() {
+    let empty = LocalState::<Ket, Action, f64>::zero();
+    let basis = CountingBasis::new();
+    let coords = empty.coordinates(&basis).unwrap();
+    assert_eq!(coords.flat_entries().len(), 0);
+    assert_eq!(coords.into_flat_entries().len(), 0);
+
     let state = State::<u8, Large, Action, f64>::unit();
     let expanded = state.expand(&LargeBasis).unwrap();
     let coords = expanded.coordinates(&LargeBasis).unwrap();
     assert_eq!(coords.dim().unwrap(), 1);
     assert_eq!(coords.flat_entries().next().unwrap().unwrap(), (0, &1.0));
+    assert_eq!(coords.into_flat_entries().next().unwrap(), Ok((0, 1.0)));
     assert_eq!(
         state
             .space()
@@ -498,4 +505,55 @@ fn unit_space_does_not_request_an_unused_local_dimension() {
             .expand(&LargeBasis),
         Err(BasisError::Dimension(DimensionOverflow))
     ));
+}
+
+#[test]
+fn shared_units_keep_site_grouping_without_expanding_the_basis() {
+    let mut unit = HilbertSpace::<u8>::unit();
+    for _ in 0..64 {
+        unit = unit.tensor(&unit).unwrap();
+    }
+    assert_eq!(unit.factor_count(), 0);
+    assert_eq!(unit.dim::<Large>(), Ok(1));
+    assert_eq!(unit.dim_with(NonZeroUsize::MAX), Ok(1));
+    let mut states = unit
+        .basis_states::<Large, Action, (), _>(&LargeBasis)
+        .unwrap();
+    assert!(
+        states
+            .next()
+            .unwrap()
+            .unwrap()
+            .space()
+            .shares_node_with(&unit)
+    );
+    assert!(states.next().is_none());
+    let mut operators = unit.basis_operators::<Large, (), _>(&LargeBasis).unwrap();
+    assert!(
+        operators
+            .next()
+            .unwrap()
+            .unwrap()
+            .space()
+            .unwrap()
+            .shares_node_with(&unit)
+    );
+    assert!(operators.next().is_none());
+
+    let factor = HilbertSpace::factor(7);
+    let space = HilbertSpace::tensor_all([unit.clone(), factor.clone(), unit.clone()]).unwrap();
+    assert_eq!(space.children().len(), 3);
+    assert_eq!(space.factor_count(), 1);
+    assert_eq!(space.dim::<Ket>(), Ok(2));
+    assert_eq!(space.dim_with(NonZeroUsize::new(3).unwrap()), Ok(3));
+    assert_eq!(space.indices().copied().collect::<Vec<_>>(), [7]);
+    let basis = CountingBasis::new();
+    let mut states = space.basis_states::<Ket, Action, f64, _>(&basis).unwrap();
+    for i in 0..2 {
+        let state = states.next().unwrap().unwrap();
+        let coordinates = state.coordinates(&basis).unwrap();
+        assert_eq!(coordinates.into_flat_entries().next().unwrap(), Ok((i, 1.)));
+    }
+    assert!(states.next().is_none());
+    assert_eq!(basis.enumerations.get(), 0);
 }

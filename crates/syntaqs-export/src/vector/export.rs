@@ -1,7 +1,4 @@
-use crate::{
-    Export, ExportError, Exported, VectorMetadata, backend::VectorStorage,
-    coordinates::into_flat_entries,
-};
+use crate::{Export, ExportError, Exported, VectorMetadata, backend::VectorStorage};
 use num_traits::{One, Zero};
 use std::{marker::PhantomData, ops::Mul};
 use syntaqs_core::{
@@ -23,7 +20,7 @@ impl<'b, B, C, H: Clone, D: VectorStorage<C>> Export<Exported<D, VectorMetadata<
             dim_local: self.dim_local(),
             primitive: PhantomData,
         };
-        let data = D::build(metadata.dimension, into_flat_entries(self))?;
+        let data = D::build(metadata.dimension, self.into_flat_entries())?;
         Ok(Exported { data, metadata })
     }
 }

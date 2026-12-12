@@ -31,6 +31,16 @@ pub trait Dimension {
 #[error("space dimension overflows usize")]
 pub struct DimensionOverflow;
 
+// For a radix greater than one, an exponent beyond u32 already exceeds
+// the number of bits in usize. Dimension one works for every factor count.
+pub(crate) fn tensor_dimension(count: usize, local: usize) -> Result<usize, DimensionOverflow> {
+    if local == 1 {
+        return Ok(1);
+    }
+    let exponent = u32::try_from(count).map_err(|_| DimensionOverflow)?;
+    local.checked_pow(exponent).ok_or(DimensionOverflow)
+}
+
 /// Composition rule for an ordered tensor product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TensorKind {
@@ -410,7 +420,9 @@ impl<I> HilbertSpace<I> {
         }
     }
 
-    pub(crate) fn factor_count(&self) -> usize {
+    /// Number of indexed factors, excluding unit spaces, in constant time.
+    /// This is independent of the number of direct children and their grouping.
+    pub fn factor_count(&self) -> usize {
         match self.node() {
             Node::Factor(_) => 1,
             Node::Tensor { by_index, .. } => by_index.len(),
@@ -428,7 +440,13 @@ impl<I> HilbertSpace<I> {
     /// Empty tensors yield no leaves; traversal uses an explicit work stack.
     pub fn leaves(&self) -> Leaves<'_, I> {
         Leaves {
-            pending: vec![self],
+            #[cfg(test)]
+            visited: 0,
+            pending: if self.factor_count() == 0 {
+                Vec::new()
+            } else {
+                vec![self]
+            },
         }
     }
 
@@ -438,21 +456,18 @@ impl<I> HilbertSpace<I> {
     /// primitive for an operator-space dimension. The empty tensor has dimension
     /// one even when P's local dimension cannot be represented.
     pub fn dim<P: Dimension>(&self) -> Result<usize, DimensionOverflow> {
-        let mut indices = self.indices();
-        if indices.next().is_none() {
+        let count = self.factor_count();
+        if count == 0 {
             return Ok(1);
         }
-        let local = P::dim()?.get();
-        indices.try_fold(local, |d, _| d.checked_mul(local).ok_or(DimensionOverflow))
+        tensor_dimension(count, P::dim()?.get())
     }
 
     /// Computes the dimension for an explicitly chosen uniform local space.
     ///
     /// This query does not associate a definition or primitive type with indices.
     pub fn dim_with(&self, local: core::num::NonZeroUsize) -> Result<usize, DimensionOverflow> {
-        self.indices().try_fold(1usize, |d, _| {
-            d.checked_mul(local.get()).ok_or(DimensionOverflow)
-        })
+        tensor_dimension(self.factor_count(), local.get())
     }
 
     /// Whether two handles share the same immutable space node.
@@ -592,18 +607,38 @@ impl<I> FusedIterator for Indices<'_, I> {}
 /// A borrowing, depth-first iterator over the actual leaf space handles.
 pub struct Leaves<'a, I> {
     pending: Vec<&'a HilbertSpace<I>>,
+    #[cfg(test)]
+    visited: usize,
 }
 
 impl<'a, I> Iterator for Leaves<'a, I> {
     type Item = &'a HilbertSpace<I>;
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(space) = self.pending.pop() {
+        let mut space = self.pending.pop()?;
+        loop {
+            #[cfg(test)]
+            {
+                self.visited += 1;
+            }
             match space.node() {
                 Node::Factor(_) => return Some(space),
+                // Check only tensors. A zero-factor subtree may have many
+                // shared descendants but cannot contribute a leaf.
+                Node::Tensor {
+                    by_index: FactorIndex::Empty,
+                    ..
+                } => {}
+                Node::Tensor {
+                    children: Operands::One(child),
+                    ..
+                } => {
+                    space = child;
+                    continue;
+                }
                 Node::Tensor { children, .. } => self.pending.extend(children.iter().rev()),
             }
+            space = self.pending.pop()?;
         }
-        None
     }
 }
 impl<I> FusedIterator for Leaves<'_, I> {}
@@ -627,6 +662,34 @@ impl<I> Drop for HilbertSpace<I> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaf_traversal_never_descends_into_empty_subtrees() {
+        let mut empty = HilbertSpace::<u8>::unit();
+        for _ in 0..64 {
+            empty = empty.tensor(&empty).unwrap();
+        }
+        assert!(empty.leaves().pending.is_empty());
+        let left = HilbertSpace::factor(9);
+        let right = HilbertSpace::factor(2);
+        let space =
+            HilbertSpace::tensor_all([left.clone(), empty.clone(), right.clone(), empty]).unwrap();
+        let mut leaves = space.leaves();
+        assert!(leaves.next().unwrap().shares_node_with(&left));
+        assert!(leaves.next().unwrap().shares_node_with(&right));
+        assert!(leaves.next().is_none());
+        assert_eq!(leaves.visited, 5); // The root and its four direct children.
+        assert_eq!(space.children().len(), 4);
+    }
+
+    #[test]
+    fn checked_tensor_power_preserves_unit_and_overflow_boundaries() {
+        assert_eq!(tensor_dimension(usize::MAX, 1), Ok(1));
+        assert_eq!(tensor_dimension(usize::MAX, 2), Err(DimensionOverflow));
+        assert_eq!(tensor_dimension(0, usize::MAX), Ok(1));
+        assert_eq!(tensor_dimension(1, usize::MAX), Ok(usize::MAX));
+        assert_eq!(tensor_dimension(2, usize::MAX), Err(DimensionOverflow));
+    }
 
     #[test]
     fn merged_indices_map_interleaved_ids_to_tensor_order() {
