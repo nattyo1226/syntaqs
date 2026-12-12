@@ -1,16 +1,13 @@
 //! Natural operator terms in products of blocks with disjoint factor support.
 
+use super::terms::{Collected, Leaf};
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 use num_traits::{One, Zero};
 
 use crate::{
     Adjoint, Conjugate, HilbertSpace, HomogeneousParity, Identity, LocalOperator, Parity, Product,
     TensorKind,
-    expression::{
-        composite::{OpExpr, OpNode},
-        local::OperatorNode,
-        traversal::{LinearTerms, operator_handle_view},
-    },
+    expression::composite::{OpExpr, OpNode},
 };
 use core::{borrow::Borrow, cell::OnceCell, ops::Neg};
 
@@ -148,13 +145,6 @@ fn overlaps(left: &[usize], right: &[usize]) -> bool {
     false
 }
 
-fn primitive_value<O, C>(local: &LocalOperator<O, C>) -> &O {
-    match local.node() {
-        OperatorNode::Primitive(value) => value,
-        _ => unreachable!("evaluated primitive"),
-    }
-}
-
 /// Basis-independent evaluation of a validated operator on its selected space.
 pub(crate) struct EvaluatedOperator<O, C> {
     product: Factored<C>,
@@ -195,6 +185,7 @@ where
     fn evaluate<I: Ord>(&mut self, root: &OpExpr<I, O, C>, space: &HilbertSpace<I>) -> Factored<C> {
         // Collapse purely local syntax through the existing local algebra.
         let root = root.group_local();
+        let mut locals = super::local::OperatorEvaluator::new();
         let mut tasks = vec![Task::Visit(&root, false)];
         let mut values: Vec<Factored<C>> = Vec::new();
         while let Some(task) = tasks.pop() {
@@ -205,12 +196,8 @@ where
                         let position = space
                             .factor_position(factor.factor_index().expect("placed factor"))
                             .expect("validated factor");
-                        let local = if adjoint {
-                            local.adjoint()
-                        } else {
-                            local.clone()
-                        };
-                        values.push(self.evaluate_local(&local, position));
+                        let terms = locals.evaluate(local, adjoint);
+                        values.push(self.evaluate_local(&terms, position));
                     }
                     OpNode::Scale(s) => {
                         if s.coefficient.is_zero() {
@@ -267,14 +254,14 @@ where
     }
 
     fn register(&mut self, local: &LocalOperator<O, C>) -> Option<usize> {
-        let p = primitive_value(local);
-        if primitive_value(self.identity()) == p {
+        let p = local.value();
+        if self.identity().value() == p {
             return None;
         }
         if let Some(id) = self
             .primitives
             .iter()
-            .position(|other| primitive_value(&other.local) == p)
+            .position(|other| other.local.value() == p)
         {
             return Some(id);
         }
@@ -287,26 +274,24 @@ where
         Some(id)
     }
 
-    fn evaluate_local(&mut self, local: &LocalOperator<O, C>, position: usize) -> Factored<C> {
-        let local = local.evaluate();
+    fn evaluate_local(
+        &mut self,
+        terms: &Collected<LocalOperator<O, C>, C>,
+        position: usize,
+    ) -> Factored<C> {
+        // The local evaluator already combined equal primitives. Mapping
+        // the identity to empty support preserves uniqueness on this site.
         let mut sum = Sum::new();
-        for (coefficient, local) in LinearTerms::new(&local, operator_handle_view) {
-            let coefficient = coefficient.unwrap_or_else(C::one);
-            if coefficient.is_zero() {
-                continue;
-            }
+        for (coefficient, local) in terms.terms() {
             let factors = self
                 .register(local)
                 .map(|id| (position, id))
                 .into_iter()
                 .collect();
-            sum.add(
-                OperatorTerm {
-                    coefficient,
-                    factors,
-                },
-                &self.primitives,
-            );
+            sum.terms.push(OperatorTerm {
+                coefficient: coefficient.clone().unwrap_or_else(C::one),
+                factors,
+            });
         }
         Factored::from_block(sum.finish(&self.primitives))
     }
@@ -574,8 +559,10 @@ where
                 coefficient = -coefficient;
             }
             if let Some(lhs) = same {
-                let local = primitive_value(self.primitive(lhs))
-                    .product(primitive_value(self.primitive(rhs)));
+                let local = self
+                    .primitive(lhs)
+                    .value()
+                    .product(self.primitive(rhs).value());
                 let choices: Vec<_> = local
                     .into_terms()
                     .filter_map(|term| {

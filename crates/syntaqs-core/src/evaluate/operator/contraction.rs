@@ -4,7 +4,8 @@ use alloc::{borrow::Cow, collections::BTreeMap, vec::Vec};
 use core::{cell::OnceCell, ops::Neg};
 use num_traits::{One, Zero};
 
-use super::{Block, EvaluatedOperator, Factored, OperatorTerm, primitive_value};
+use super::{Block, EvaluatedOperator, Factored, OperatorTerm};
+use crate::evaluate::terms::Leaf;
 use crate::{
     Adjoint, Conjugate, Divide, ExpressionError, HilbertSpace, HomogeneousParity, Identity,
     Operator, Product, Trace, evaluate::add_pair, expression::composite::OpExpr,
@@ -151,7 +152,7 @@ where
         let identity = OnceCell::new();
         let dimension = || {
             identity
-                .get_or_init(|| primitive_value(self.identity()).trace())
+                .get_or_init(|| self.identity().value().trace())
                 .clone()
         };
         let mut local_traces = Vec::new();
@@ -174,7 +175,7 @@ where
                 for &position in &block.support {
                     let local = match factors.next_if(|&(p, _)| p == position) {
                         Some((_, id)) => local_traces[id]
-                            .get_or_insert_with(|| primitive_value(self.primitive(id)).trace())
+                            .get_or_insert_with(|| self.primitive(id).value().trace())
                             .clone(),
                         None => dimension(),
                     };
@@ -250,7 +251,7 @@ where
             aligned_groups(&left.blocks, &right.blocks, factor_count, self.graded);
         let mut contraction = HilbertSchmidt {
             operator: self,
-            dimension: primitive_value(self.identity()).trace(),
+            dimension: self.identity().value().trace(),
             overlaps: BTreeMap::new(),
         };
         let mut value = C::one();
@@ -411,7 +412,7 @@ where
         self.overlaps
             .entry((left, right))
             .or_insert_with(|| {
-                let primitive = |id| primitive_value(operator.primitive(id));
+                let primitive = |id| operator.primitive(id).value();
                 let lhs = left.map(primitive);
                 let rhs = right.map(primitive);
                 let trace = |p: &O| {

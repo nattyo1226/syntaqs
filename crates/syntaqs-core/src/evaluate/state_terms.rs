@@ -3,13 +3,13 @@ use alloc::{collections::BTreeMap, vec::Vec};
 use core::cmp::Ordering;
 use num_traits::{One, Zero};
 
-use super::local::{Ready as LocalReady, times};
+use super::{
+    local::Ready as LocalReady,
+    terms::{Leaf, times},
+};
 use crate::{
     HilbertSpace, LocalState,
-    expression::{
-        composite::{StateExpr, StateNode},
-        local::StateNode as LocalNode,
-    },
+    expression::composite::{StateExpr, StateNode},
 };
 
 pub(super) struct Ready<C> {
@@ -237,7 +237,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
             (StateNode::Unit, Key::Unit, _) => true,
             (StateNode::Local(x, a), Key::Local(b, _), Payload::Local(local)) => {
                 a.factor_index() == b.0.factor_index()
-                    && matches!(local.0.as_slice(), [(None, y)] if core::ptr::eq(x.node(), y.node()))
+                    && matches!(local.terms(), [(None, y)] if core::ptr::eq(x.node(), y.node()))
             }
             (StateNode::Tensor(a), Key::Tensor(b), _) => {
                 a.len() == b.len() && a.iter().zip(b).all(|(node, &shape)| shares(node, shape))
@@ -260,7 +260,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
     fn normalize_coefficient(&mut self, shape: usize, c: Option<C>) -> Ready<C> {
         if let Some(c) = c {
             if let Some((poly, factor)) = self.local_parts(shape) {
-                if poly.0.len() > 1 {
+                if poly.terms().len() > 1 {
                     return self.local(poly.scaled(c), factor);
                 }
             }
@@ -313,28 +313,25 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
         id
     }
     pub fn local(&mut self, poly: LocalReady<S, O, C>, factor: HilbertSpace<I>) -> Ready<C> {
-        if poly.0.is_empty() {
+        if poly.terms().is_empty() {
             return self.zero();
         }
-        let (outer, poly) = if poly.0.len() == 1 {
-            let (c, p) = &poly.0[0];
-            (c.clone(), LocalReady::collect([(None, p.clone())]))
+        let (outer, poly) = if poly.terms().len() == 1 {
+            let (c, p) = &poly.terms()[0];
+            (c.clone(), LocalReady::primitive(p.clone()))
         } else {
             (None, poly)
         };
         let mut reflexive = true;
         let mut terms = Vec::new();
-        for (c, p) in poly.0.iter() {
-            let LocalNode::Primitive(value) = p.node() else {
-                unreachable!()
-            };
+        for (c, p) in poly.terms() {
+            let value = p.value();
             reflexive &= PartialEq::eq(value, value);
-            let primitive = match self.primitives.iter().position(|other| {
-                let LocalNode::Primitive(other) = other.node() else {
-                    unreachable!()
-                };
-                other == value
-            }) {
+            let primitive = match self
+                .primitives
+                .iter()
+                .position(|other| other.value() == value)
+            {
                 Some(id) => id,
                 None => {
                     self.primitives.push(p.clone());
@@ -507,7 +504,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
                     for part in parts {
                         let (poly, _) = self.local_parts(part.shape).unwrap();
                         terms.extend(
-                            poly.0.iter().map(|(c, p)| {
+                            poly.terms().iter().map(|(c, p)| {
                                 (times(part.coefficient.clone(), c.clone()), p.clone())
                             }),
                         );

@@ -12,6 +12,7 @@ use num_complex::Complex;
 fn named_product_preserves_association_under_adjoint() {
     use crate::{Identity, Product, Trace};
 
+    #[derive(PartialEq)]
     struct Primitive;
     impl Identity for Primitive {
         fn identity() -> Self {

@@ -495,6 +495,28 @@ where
     Some(value)
 }
 
+fn local_overlap<'a, S: InnerProduct<C> + 'a, C, R>(
+    lhs: impl Iterator<Item = (Option<C>, &'a S)>,
+    rhs: impl Fn() -> R,
+) -> C
+where
+    C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
+    R: Iterator<Item = (Option<C>, &'a S)>,
+{
+    let mut result = zero();
+    for (a, left) in lhs {
+        if a.as_ref().is_some_and(Zero::is_zero) {
+            continue;
+        }
+        for (b, right) in rhs() {
+            if let Some(value) = primitive_overlap(left, right, a.as_ref(), b) {
+                result = add(result, value);
+            }
+        }
+    }
+    result
+}
+
 impl<S, O, C> LocalState<S, O, C> {
     /// Computes the inner product, conjugate-linear on the left.
     ///
@@ -506,9 +528,14 @@ impl<S, O, C> LocalState<S, O, C> {
         S: PartialEq + Act<C, Operator = O, Term = S> + InnerProduct<C>,
         O: Adjoint<C, Term = O>,
     {
-        let lhs = self.evaluate();
-        let rhs = rhs.evaluate();
-        lhs.evaluated_inner_product(&rhs)
+        use crate::expression::local::StateNode as LocalNode;
+        if let (LocalNode::Primitive(a), LocalNode::Primitive(b)) = (self.node(), rhs.node()) {
+            return a.inner_product(b);
+        }
+        let mut evaluator = super::local::Evaluator::new();
+        let lhs = evaluator.evaluate(self);
+        let rhs = evaluator.evaluate(rhs);
+        local_overlap(lhs.values(), || rhs.values())
     }
 
     // Both operands must be action-free. Separating this reduction avoids
@@ -518,18 +545,9 @@ impl<S, O, C> LocalState<S, O, C> {
         C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
         S: InnerProduct<C>,
     {
-        let mut result = zero();
-        for (a, left) in LinearTerms::new(self, state_view) {
-            if a.as_ref().is_some_and(Zero::is_zero) {
-                continue;
-            }
-            for (b, right) in LinearTerms::new(rhs, state_view) {
-                if let Some(value) = primitive_overlap(left, right, a.as_ref(), b) {
-                    result = add(result, value);
-                }
-            }
-        }
-        result
+        local_overlap(LinearTerms::new(self, state_view), || {
+            LinearTerms::new(rhs, state_view)
+        })
     }
 
     // The caller has proved that the evaluated local polynomials coincide.

@@ -172,9 +172,10 @@ All return `Result<_,BasisError>`, applying the same local basis to all factors 
 State evaluation collects natural-state terms using PartialEq before basis
 expansion, without primitive Product. Local state queries require coefficient
 One. Composite state queries additionally require `I: Ord` and coefficient
-`PartialEq`. Operator expansion requires Identity/Product/Adjoint. Coefficients
-need operation-specific Clone/Zero/multiplication/conjugation, and composite unit
-coefficients use One. Shared processing needs neither Float nor division, though
+`PartialEq`. Local and composite operator queries collect matching primitives before
+applying basis rules. They require `O: PartialEq + Identity`, Product and Adjoint.
+Coefficient capabilities include Clone, Zero, One, multiplication and conjugation.
+Only surviving terms invoke expansion rules. Shared processing needs neither Float nor division, though
 concrete rules and bases may. Ordinary action, inner product, and trace operate
 independently of a basis.
 

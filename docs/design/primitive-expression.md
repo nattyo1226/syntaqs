@@ -95,13 +95,38 @@ a sum. Composite product stopping follows
 
 Local evaluation and explicit basis expansion/coordinates exist; selecting individual simplification rules does not. Distribution, local products, and coefficient combination remain internal steps when needed.
 
-`LocalOperator::collect_terms()` explicitly evaluates products/adjoints and
-combines equal natural primitives using PartialEq. It shares primitive handles,
-needs no primitive Clone or Dimension, and removes exact zeros only. Unlike
-complete basis expansion, it does not resolve linear relations between distinct
-natural primitives. Construction retains duplicate/zero syntax; state evaluation
-collects terms automatically. Operator collection remains explicit. Lie residual calculations use this explicit operation
-to reduce cancellation before normalized HS contraction.
+### 3.1. Collected local terms
+
+Local states and operators share an [ordered accumulator](../../crates/syntaqs-core/src/evaluate/terms.rs).
+It stores existing primitive expression handles and optional coefficients.
+An absent coefficient denotes one. Matching uses primitive `PartialEq`.
+Equal primitives must have the same algebraic meaning. Distinct primitives
+can still be linearly dependent. A nonreflexive primitive stays distinct
+even when two handles share a node. Cancelled slots retain their first
+position until the end of a sum, when exact zeros are removed.
+
+The [local operator evaluator](../../crates/syntaqs-core/src/evaluate/local/operator.rs)
+combines equal primitives after each multiplication, before multiplying the
+next operand. Adjoints reverse the multiplication at each step and conjugate
+weights. Nested sums share an accumulator where possible. Repeated subtrees
+can reuse their collected result in one query, keyed by node and adjoint
+orientation. Each occurrence still contributes to the result.
+
+Local operator trace, normalized HS, expansion and coordinates require
+`O: PartialEq` and `C: One` in addition to their arithmetic and rule
+capabilities. Neither primitive cloning nor coefficient equality is needed
+for ordinary local collection. Construction still preserves duplicates
+and zero syntax. `LocalOperator::collect_terms()` returns the collected
+terms as an expression. Local basis conversion and trace consume evaluated
+terms directly. Placed operators use the same local evaluator before
+assigning factor positions and graded signs.
+
+The final local HS contraction keeps additive contributions separate so
+that primitive traces can be normalized before applying the outer weights.
+Intermediate products still collect terms. Rounding and overflow in earlier
+operations remain subject to [numeric conventions](numerics.md).
+
+### 3.2. Storage and traversal
 
 `Operands` stores ordered children for sums and products, with inline empty
 and single-operand forms. The node variant determines the operation. Sum and
@@ -170,7 +195,7 @@ This needs no state type, Dimension, integer total dimension, or integer-to-C co
 
 Dependent primitives permit multiple expressions for one object, such as Sp and `Sx+iSy`. Capabilities preserve those linear relations and give mathematically equal results for equivalent inputs; identical coefficient lists/tree structures are not required.
 
-State evaluation uses primitive `PartialEq` to collect matching natural terms;
+Local evaluation uses primitive `PartialEq` to collect matching natural terms;
 composite states also require coefficient `PartialEq`. These requirements do
 not provide a public expression-tree comparison API or identify linear relations
 between distinct primitives. See the
@@ -189,6 +214,10 @@ indexed rules linearly to expressions. [Basis design](basis.md).
 The basis is an input; the result is ordinary syntax without basis identity or special expanded status. Preserve inputs/local structure and permit ordinary operations and re-expansion without an independent tree basis-change mechanism.
 
 ## 6. Consistency verification
+
+[Local collection regressions](../../tests/tests/local_operator_collection.rs)
+check work per multiplication, shared subexpressions, adjoint orientation,
+cancellation, nonreflexive values and extreme normalized overlaps.
 
 Local implementations verify Product associativity, action/product consistency, identity, inner-product/adjoint compatibility, ordinary trace, and primitive linear relations under [local-algebra contracts](local-structure.md). Expressions verify linear/sesquilinear/conjugate-linear extensions, right-first action, adjoint order reversal, and lazy evaluation.
 

@@ -1,14 +1,14 @@
 //! Internal local linear-term traversal shared by evaluation and bases.
 
 use super::{
-    local::{LocalOperator, LocalState, OperatorNode, StateNode},
+    local::{LocalState, StateNode},
     parts::Operands,
 };
 use crate::coefficient::multiply;
 use alloc::{vec, vec::Vec};
 use core::ops::Mul;
 
-// Both state and operator scalar reductions use this same linear walker.
+// Composite contractions and coordinates read evaluated local state syntax.
 // None as coefficient means an implicit one, so generating it needs no One.
 pub(crate) enum LinearView<'a, E, P, C> {
     Leaf(&'a P),
@@ -61,25 +61,5 @@ pub(crate) fn state_view<S, O, C>(
         StateNode::Scale(s) => LinearView::Scale(&s.coefficient, &s.operand),
         StateNode::Sum(s) => LinearView::Sum(s),
         StateNode::Act(_) => unreachable!("evaluated state"),
-    }
-}
-pub(crate) fn operator_view<O, C>(
-    op: &LocalOperator<O, C>,
-) -> LinearView<'_, LocalOperator<O, C>, O, C> {
-    match op.node() {
-        OperatorNode::Primitive(p) => LinearView::Leaf(p),
-        OperatorNode::Scale(s) => LinearView::Scale(&s.coefficient, &s.operand),
-        OperatorNode::Sum(s) => LinearView::Sum(s),
-        _ => unreachable!("evaluated operator"),
-    }
-}
-
-pub(crate) fn operator_handle_view<O, C>(
-    operator: &LocalOperator<O, C>,
-) -> LinearView<'_, LocalOperator<O, C>, LocalOperator<O, C>, C> {
-    match operator_view(operator) {
-        LinearView::Leaf(_) => LinearView::Leaf(operator),
-        LinearView::Scale(c, op) => LinearView::Scale(c, op),
-        LinearView::Sum(ops) => LinearView::Sum(ops),
     }
 }

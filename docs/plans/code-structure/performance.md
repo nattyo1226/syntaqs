@@ -42,12 +42,9 @@ a deduction. The review limited the largest expansion to 4,096 entries.
 
 ## [P1] PERF-02 Collect local products between multiplications
 
-The [local product evaluator](../../../crates/syntaqs-core/src/evaluate/local.rs#L302-L368)
-distributes each multiplication through both sums. Only after it constructs
-the resulting syntax do [explicit collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L27-L46)
-and [placed block evaluation](../../../crates/syntaqs-core/src/evaluate/operator.rs#L290-L311)
-merge equal primitives. Same-factor grouping can route a long product into
-this path even in a composite query.
+At the reviewed revision, the local evaluator distributed each product
+through both sums before merging equal primitives. Same-factor grouping
+could route a long product into this path even in a composite query.
 
 Take `A = Sx + Sz` for spin-half. Since `A² = I/2`, every even power needs
 one primitive after collection. A wrapper around the actual spin-half
@@ -62,15 +59,13 @@ gave the correct scalar and the following counts per query.
 Each successive operand doubles the number of terms before cancellation.
 The total is `2^(N+1) − 4` primitive products for N ≥ 2.
 
-- [ ] For paths that already require primitive equality and zero tests,
-  accumulate a local polynomial as each product operand is consumed. Preserve
-  [local trace](../../design/primitive-expression.md#4-derived-operations) and
-  other APIs that work without primitive `PartialEq`. Compare the cost on small
-  single-product calls before adopting a second evaluation path.
-- [ ] Keep independent analytic traces and count calls as N grows.
-  Exercise ordered noncommuting products, adjoints, nonreflexive primitives,
-  exact cancellation and tiny nonzero terms. Include a custom operator with
-  no equality bound in the local trace checks.
+- [x] Implement [variant A](perf-02/README.md) with shared local term
+  collection and query-local reuse. The accepted capability change requires
+  primitive `PartialEq` and coefficient `One` for local operator reductions.
+- [x] Check analytic traces, primitive product counts, ordered products,
+  adjoints, cancellation and extreme weights. Record release measurements
+  for the baseline and variant A.
+- [ ] Compare variant B with dedicated primitive handles in a separate step.
 
 ## [P1] PERF-03 Validate each shared operator node once per space
 
