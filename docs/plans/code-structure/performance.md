@@ -127,13 +127,11 @@ Each level adds one stored node and no leaves. Walking both branches visits
 
 ## [P2] PERF-05 Avoid a quadratic coefficient search for the final state sum
 
-[Terms::finish_sum](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L515-L532)
-assigns an ID to each non-unit weight, even for a final sum that will only
-be returned. [coefficient_id](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L281-L289)
-scans all previous values. With K distinct weights it performs K(K−1)/2
-comparisons in addition to unit and reflexivity checks. The
-[sum payload](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L72-L85)
-already keeps the original coefficients for reconstruction.
+**Resolved in [Phase 3](phase-3/README.md).** The previous implementation
+assigned global coefficient IDs to all retained sums within a query.
+With K distinct weights this cost K(K−1)/2 comparisons in addition to
+unit and reflexivity checks. [Sum matching](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L600-L630)
+now compares weights only between sums with matching ordered children.
 
 A two-state fixture enumerated each binary basis state once and built one
 flat sum. A counting `PartialEq` on the coefficient recorded the following
@@ -147,35 +145,34 @@ sequences.
 | 1,024 | 4,095 | 526,848 |
 | 4,096 | 16,383 | 8,398,848 |
 
-- [ ] Separate final materialization from building keys for subsequent
-  shape comparisons. Consider constructing coefficient IDs only when matching
-  retained sums actually requires them. Keep the public `PartialEq` contract.
-- [ ] Repeat both counts for root sums and nested sums participating
+- [x] Use the same structural search for final and intermediate sums.
+  Keep the public `PartialEq` contract.
+- [x] Repeat both counts for root sums and nested sums participating
   in later actions. Keep [first-occurrence order, tensor structure and
   nonreflexive values](../../../crates/syntaqs-core/src/evaluate/tests/state.rs#L170-L246).
   Check both work and retained memory for repeated Hamiltonian actions.
 
 ## [P2] PERF-06 Reuse delayed state evaluation within a normalized expectation
 
-[Local inner products](../../../crates/syntaqs-core/src/evaluate/inner_product.rs#L498-L512)
-evaluate both sides in separate contexts. The
-[composite path](../../../crates/syntaqs-core/src/evaluate/inner_product.rs#L581-L599)
-shares one context per inner product. [Normalized expectations](../../../crates/syntaqs-normalize/src/expectation.rs#L42-L91)
-start separate numerator and denominator queries, losing shared work in
-both paths.
+**Resolved in [Phase 3](phase-3/README.md).** At the original review,
+local inner products evaluated their operands independently. By `4c8d9b6`
+both local and composite paths shared an evaluator within one inner product.
+[Normalized expectations](../../../crates/syntaqs-normalize/src/expectation.rs)
+still evaluated the input twice. [Core](../../../crates/syntaqs-core/src/evaluate/inner_product.rs)
+now reuses it across the numerator and denominator.
 
 Use a one-state primitive whose identity action increments a counter and
 returns the same primitive with unit coefficient. Build N delayed identity
-actions and request a normalized identity expectation. At N = 128, the local
+actions and request a normalized identity expectation. At N = 128 in the original review, the local
 path executed 513 actions (4N+1), and the placed path executed 257 (2N+1).
 The matching self-inner-products alone took 256 and 128 calls. The scalar
 result was one in all cases.
 
-- [ ] Reuse one evaluation of the input per normalized query, and
+- [x] Reuse one evaluation of the input per normalized query, and
   share local normalization between the two sides of the inner product.
   Keep validation and division in their current layers. Compare the cost
   of producing intermediate syntax with sharing the evaluator for this call.
-- [ ] Count actions at N = 1, 16 and 128. Preserve local zero-norm
+- [x] Count actions at N = 1, 16 and 128. Preserve local zero-norm
   short-circuiting, composite expression-error precedence, explicit ambient
   overrides and the [minimal coefficient capabilities](../../../crates/syntaqs-normalize/tests/expectation.rs).
 

@@ -13,6 +13,7 @@ use crate::{
 
 #[derive(Default)]
 struct Counts {
+    comparisons: usize,
     inner: Vec<usize>,
     traces: Vec<Option<usize>>,
     adjoints: usize,
@@ -32,6 +33,7 @@ struct Scalar<const COMPARABLE: bool = false>(f64);
 impl crate::coefficient::binary_scale::BinaryScale for Scalar<true> {}
 impl PartialEq for Scalar<true> {
     fn eq(&self, rhs: &Self) -> bool {
+        COUNTS.with(|c| c.borrow_mut().comparisons += 1);
         self.0 == rhs.0
     }
 }
@@ -361,6 +363,97 @@ fn state_products_stop_at_first_exact_zero_and_keep_nonzero_factors() {
     reset();
     assert!(nan.inner_product(&a).unwrap().is_nan());
     COUNTS.with(|c| assert_eq!(c.borrow().inner.len(), 4));
+}
+
+#[test]
+fn distinct_sum_weights_do_not_require_pairwise_search() {
+    type C = Scalar<true>;
+    let factors: Vec<_> = (0..8).map(H::factor).collect();
+    let space = H::tensor_all(factors.iter().cloned()).unwrap();
+    let op = LocalOperator::primitive(Op::identity())
+        .at(&factors[0])
+        .unwrap();
+    for distinct in [false, true] {
+        let n = 256;
+        let sum = State::sum(
+            (0..n).map(|i| {
+                let labels: Vec<_> = (0..8).map(|j| ((i >> j) & 1) as u8).collect();
+                product::<C>(&labels, &factors, &space).scaled(C::from(if distinct {
+                    i as f64 + 2.
+                } else {
+                    2.
+                }))
+            }),
+            &space,
+        )
+        .unwrap();
+        for state in [sum.clone(), sum.act(&op).unwrap()] {
+            reset();
+            let evaluated = state.evaluate().unwrap();
+            assert!(
+                matches!(evaluated.expression.node(), crate::expression::composite::StateNode::Sum(terms) if terms.len() == n)
+            );
+            let comparisons = COUNTS.with(|c| c.borrow().comparisons);
+            assert!(
+                comparisons <= 16 * n,
+                "{comparisons} comparisons for {n} terms"
+            );
+        }
+    }
+}
+
+#[test]
+fn matching_shapes_reuse_a_distinguishing_weight_position() {
+    let factors: Vec<_> = (0..5).map(H::factor).collect();
+    let space = H::tensor_all(factors.iter().cloned()).unwrap();
+    let states: Vec<_> = (0..32)
+        .map(|i| {
+            let labels: Vec<_> = (0..5).map(|j| ((i >> j) & 1) as u8).collect();
+            product::<Scalar<true>>(&labels, &factors, &space)
+        })
+        .collect();
+    for position in [0, 16, 31] {
+        let sums = (2..66).map(|weight| {
+            let mut parts = states.clone();
+            parts[position] = parts[position].scaled(Scalar::from(weight as f64));
+            State::sum(parts, &space).unwrap()
+        });
+        let state = State::sum(sums, &space).unwrap();
+        reset();
+        let result = state.evaluate().unwrap();
+        let comparisons = COUNTS.with(|c| c.borrow().comparisons);
+        assert!(
+            comparisons < 10_000,
+            "{comparisons} comparisons at position {position}"
+        );
+        assert!(
+            matches!(result.expression.node(), crate::expression::composite::StateNode::Sum(terms) if terms.len() == 32)
+        );
+    }
+}
+
+#[test]
+fn local_action_reuses_untouched_tensor_children() {
+    use crate::expression::composite::StateNode;
+    let factors = sites();
+    let space = H::tensor_all(factors.iter().cloned()).unwrap();
+    let input = product::<f64>(&[0, 1, 0, 1], &factors, &space);
+    let flip = LocalOperator::primitive(Op {
+        matrix: [[0., 1.], [1., 0.]],
+        site: Some(1),
+    })
+    .at(&factors[1])
+    .unwrap();
+    let result = input.act(&flip).unwrap().evaluate().unwrap();
+    let (StateNode::Tensor(before), StateNode::Tensor(after)) =
+        (input.expression.node(), result.expression.node())
+    else {
+        panic!("expected flat tensors")
+    };
+    assert_eq!(after.len(), 4);
+    for (i, (a, b)) in before.iter().zip(after.iter()).enumerate() {
+        assert_eq!(a.shares_node_with(b), i != 1);
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # Composite expressions, placement, binding, and evaluation
 
-Last updated: 2026-11-21
+Last updated: 2026-12-12
 
 ## 1. Scope and responsibilities
 
@@ -433,11 +433,13 @@ parentheses, removes units, and pulls child outer coefficients to the tensor's
 outer coefficient. A zero factor makes the tensor zero while retaining the
 state's selected space. Factor order and delayed Act scope never change.
 
-The selected Act space supplies the target's factor position and effective
-tensor kind. A normalized shape records how many consecutive factors it
-covers. The evaluator uses these ranges to visit the child containing the
-target and, for a graded odd placement, the preceding children in tensor
-order. A retained sum starts every branch at the same factor position.
+The evaluator selects the target position and grading from the Act scope.
+The term table owns the zero and unit IDs, the contents of each shape and
+the contiguous factor range it covers. It supplies the children affected by
+a placement and the information needed to update the tensor. The evaluator
+requests the preceding children as well for graded odd placements, schedules
+the visits in tensor order and applies the parity operators. A retained
+sum starts every branch at the same factor position.
 The original shape IDs provide the unaffected children. If the action only
 changes coefficients, the tensor keeps its shape ID. A changed child shape
 contributes to one updated tensor key. If a sum collapses to a tensor, its
@@ -451,10 +453,14 @@ Distinct but linearly dependent primitives remain distinct until basis expansion
 Only exact `Zero::is_zero()` removes numerical terms; tiny nonzero values remain.
 
 Evaluation uses iterative tasks and a per-call source-node memo. Query-local
-shape keys compare factor IDs through `I: Ord` and use equality-based IDs for
-primitives and coefficients. Collected terms keep their first-occurrence
-order. Nonreflexive primitives and retained coefficients stay distinct when
-the evaluator reuses normalization work. Once evaluation finishes, an
+shape keys compare factor IDs through `I: Ord`. Local polynomials use
+equality-based IDs for primitives and coefficients. A retained composite
+sum uses its ordered child shape IDs to find candidates. Only candidates
+with matching structure need pairwise weight comparisons. The last differing
+position can be checked first, but every weight must match for reuse.
+Implicit and explicit unit weights match. Collected terms keep their
+first-occurrence order. Nonreflexive primitives and retained coefficients stay
+distinct when the evaluator reuses normalization work. Once evaluation finishes, an
 iterative pass constructs the reachable expression nodes from the final
 shapes and coefficients. It reuses source nodes whose normalized children
 already match. Action-presence flags describe pending actions.

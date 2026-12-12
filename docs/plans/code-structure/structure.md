@@ -48,26 +48,18 @@ rank policies in projection and the numerical kernel could drift.
 
 ## [P2] ARCH-03 Keep state shape invariants inside the term table
 
-[Terms::new](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L100-L126)
-reserves zero and unit by insertion order. The [action scheduler](../../../crates/syntaqs-core/src/evaluate/composite.rs#L210-L233)
-assumes the raw number 0 means an annihilated state. It also
-[constructs child values and interprets keys](../../../crates/syntaqs-core/src/evaluate/composite.rs#L353-L446)
-directly. The table stores parallel [key, payload and factor-count data](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L46-L85)
-whose agreement is checked in part through `unreachable!` and
-[debug assertions](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L412-L454).
+**Resolved in [Phase 3](phase-3/README.md).** The action scheduler previously
+assumed that zero was the first interned shape. It read lookup keys and
+reconstructed children directly, mixing shape IDs and factor positions.
 
-Changing initial interning order or the representation of a normalized
-tensor therefore affects zero stopping, placement ranges and reconstruction
-in separate modules. A shape ID, a factor position and a coefficient ID
-are all represented by `usize`.
-
-- [ ] Give the term table ownership of zero/unit recognition,
-  child construction and affected ranges. Use a private shape ID where this
-  prevents mixing positions and IDs. Leave action order, scope and graded
-  parity in the scheduler. Keep [stopping](../../../crates/syntaqs-core/src/evaluate/tests/stopping.rs),
-  [collection](../../../crates/syntaqs-core/src/evaluate/tests/state.rs) and
-  nested odd actions as regression cases. Include a sum that collapses to
-  a tensor, and verify that unaffected children are reused.
+- [x] The [term table](../../../crates/syntaqs-core/src/evaluate/state_terms.rs)
+  owns private shape IDs and the zero and unit entries. Each shape stores its
+  reconstruction data. The table selects the affected tensor range and
+  updates it after the action.
+- [x] The [scheduler](../../../crates/syntaqs-core/src/evaluate/composite.rs#L349-L411)
+  retains action order, scope and grading. Tests check
+  [early stopping, collapsed sums and sharing](../../../crates/syntaqs-core/src/evaluate/tests/stopping.rs)
+  and [state collection](../../../crates/syntaqs-core/src/evaluate/tests/state.rs).
 
 ## [P2] ARCH-04 Give core sole ownership of flat coordinate numbering
 

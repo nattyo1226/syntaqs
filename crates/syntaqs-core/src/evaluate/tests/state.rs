@@ -298,3 +298,53 @@ fn shared_additive_dags_are_normalized_once_without_distributing_tensors() {
     };
     assert_eq!(s.coefficient, 2f64.powi(64));
 }
+
+#[test]
+fn retained_sums_match_only_when_ordered_children_and_weights_agree() {
+    let calls = Cell::new(0);
+    let [a, b, c] = [0, 1, 2].map(|i| H::factor(Index(i)));
+    let pair = a.tensor(&b).unwrap();
+    let space = pair.tensor(&c).unwrap();
+    let at = |v| {
+        St::tensor_in(
+            [
+                primitive(v, &calls).at(&a).unwrap(),
+                primitive(v, &calls).at(&b).unwrap(),
+            ],
+            &pair,
+        )
+        .unwrap()
+    };
+    let x = at(0.);
+    let y = at(1.);
+    let wrap = |parts: Vec<_>| {
+        St::tensor_in(
+            [sum(parts).unwrap(), primitive(1., &calls).at(&c).unwrap()],
+            &space,
+        )
+        .unwrap()
+    };
+    let original = wrap(vec![x.clone(), y.scaled(2.)]);
+    let same = wrap(vec![x.scaled(0.5), x.scaled(0.5), y.scaled(2.)]);
+    let other = wrap(vec![x.clone(), y.scaled(3.)]);
+    let reversed = wrap(vec![y.scaled(2.), x.clone()]);
+    let nan = wrap(vec![x, y.scaled(f64::NAN)]);
+    let result = sum([
+        original.clone(),
+        other,
+        same,
+        original.scaled(-2.),
+        reversed,
+        nan.clone(),
+        nan,
+    ])
+    .unwrap()
+    .evaluate()
+    .unwrap();
+    let StateNode::Sum(parts) = result.expression.node() else {
+        panic!("expected retained alternatives")
+    };
+    // The original cancels with the equivalent sum and its negative.
+    // Different weights, reversed order and both NaN copies remain.
+    assert_eq!(parts.len(), 4);
+}

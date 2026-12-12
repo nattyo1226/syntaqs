@@ -12,6 +12,10 @@ use syntaqs_normalize::{
     NormalizationError, expectation::NormalizedExpectation, expectation::NormalizedExpectationIn,
 };
 
+std::thread_local! {
+    static ACTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(PartialEq)]
 struct Primitive;
 impl syntaqs_core::algebra::HomogeneousParity for Primitive {
@@ -29,6 +33,7 @@ impl<C: One> Act<C> for Primitive {
     type Operator = Self;
     type Term = Self;
     fn act(&self, _: &Self) -> LinearCombination<Self, C> {
+        ACTIONS.set(ACTIONS.get() + 1);
         LinearCombination::primitive(Self)
     }
 }
@@ -44,7 +49,7 @@ impl<C: One> InnerProduct<C> for Primitive {
     }
 }
 
-// No Num, Float, Copy, PartialEq, Neg, Div or RealPart. Real-part extraction is
+// No Num, Float, Copy, Neg, Div or RealPart. Real-part extraction is
 // deliberately absent: normalized expectations divide the whole coefficient.
 #[derive(Clone, PartialEq)]
 struct Weight(f64);
@@ -172,4 +177,93 @@ fn large_collected_superposition_has_finite_expectations() {
     let op = op.at(&space).unwrap();
     close(state.normalized_expectation(&op).unwrap());
     close(state.normalized_expectation_in(&op, &space).unwrap());
+}
+
+#[test]
+fn normalized_queries_evaluate_each_pending_action_once() {
+    let space = HilbertSpace::factor(0);
+    let op = LocalOperator::primitive(Primitive);
+    let placed_op = op.at(&space).unwrap();
+    for depth in [1, 16, 128] {
+        let mut local = LocalState::<Primitive, Primitive, f64>::primitive(Primitive);
+        let mut placed = local.at(&space).unwrap();
+        for _ in 0..depth {
+            local = local.act(&op);
+            placed = placed.act(&placed_op).unwrap();
+        }
+        ACTIONS.set(0);
+        assert_eq!(local.normalized_expectation(&op).unwrap(), 1.);
+        assert_eq!(ACTIONS.get(), depth + 1);
+        ACTIONS.set(0);
+        assert_eq!(placed.normalized_expectation(&placed_op).unwrap(), 1.);
+        assert_eq!(ACTIONS.get(), depth + 1);
+        ACTIONS.set(0);
+        assert_eq!(
+            placed
+                .normalized_expectation_in(&placed_op, &space)
+                .unwrap(),
+            1.
+        );
+        assert_eq!(ACTIONS.get(), depth + 1);
+    }
+}
+
+#[test]
+fn zero_local_overlap_precedes_the_operator_action() {
+    #[derive(PartialEq)]
+    struct Null;
+    impl Act<f64> for Null {
+        type Operator = Primitive;
+        type Term = Self;
+        fn act(&self, _: &Primitive) -> LinearCombination<Self, f64> {
+            panic!("operator applied before zero-norm check")
+        }
+    }
+    impl InnerProduct<f64> for Null {
+        fn inner_product(&self, _: &Self) -> f64 {
+            0.
+        }
+    }
+    let state = LocalState::primitive(Null);
+    let op = LocalOperator::primitive(Primitive);
+    assert_eq!(
+        state.normalized_expectation(&op),
+        Err(NormalizationError::ZeroNorm)
+    );
+}
+
+#[test]
+fn composite_binding_errors_precede_zero_norm_and_explicit_space_overrides_binding() {
+    use syntaqs_core::expression::error::ExpressionError;
+    let a = HilbertSpace::factor(0);
+    let b = HilbertSpace::factor(1);
+    let ab = a.tensor(&b).unwrap();
+    let op = LocalOperator::primitive(Primitive)
+        .at(&a)
+        .unwrap()
+        .bind(&ab)
+        .unwrap();
+    let zero = LocalState::<Primitive, Primitive, f64>::zero()
+        .at(&a)
+        .unwrap();
+    assert_eq!(
+        zero.normalized_expectation(&op),
+        Err(NormalizationError::Expression(
+            ExpressionError::IncompatibleSpaces
+        ))
+    );
+    assert_eq!(
+        zero.normalized_expectation_in(&op, &b),
+        Err(NormalizationError::Expression(
+            ExpressionError::MissingIndex
+        ))
+    );
+    assert_eq!(
+        zero.normalized_expectation_in(&op, &a),
+        Err(NormalizationError::ZeroNorm)
+    );
+    let state = LocalState::<Primitive, Primitive, f64>::primitive(Primitive)
+        .at(&a)
+        .unwrap();
+    assert_eq!(state.normalized_expectation_in(&op, &a), Ok(1.));
 }
