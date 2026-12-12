@@ -28,11 +28,15 @@ pub struct SzBasis;
 
 /// The operator basis in the order `I, Sx, Sy, Sz`.
 ///
-/// Its spin elements are Pauli matrices, orthonormal under `Tr(A†B)/2`.
+/// The elements are orthogonal under `Tr(A†B)/2`, with squared norm 1 for
+/// `I` and 1/4 for each physical spin component.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CartesianBasis;
 
 /// The operator basis in the order `I, Sp, Sm, Sz`.
+///
+/// The elements are orthogonal under `Tr(A†B)/2`, with squared norms
+/// 1, 1/2, 1/2, and 1/4, respectively.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LadderBasis;
 
@@ -73,18 +77,13 @@ impl BasisElements<SpinHalfOperator> for CartesianBasis {
     }
 }
 
-impl<C: One + Add<Output = C> + Div<Output = C> + Neg<Output = C> + ImaginaryUnit>
-    Basis<SpinHalfOperator, C> for CartesianBasis
-{
+impl<C: One + Neg<Output = C> + ImaginaryUnit> Basis<SpinHalfOperator, C> for CartesianBasis {
     fn expand_indices(&self, primitive: &SpinHalfOperator) -> LinearCombination<usize, C> {
         use SpinHalfOperator::*;
         match primitive {
-            Sp => {
-                LinearCombination::term(half(), 1) + LinearCombination::term(imaginary(half()), 2)
-            }
+            Sp => LinearCombination::primitive(1) + LinearCombination::term(C::imaginary_unit(), 2),
             Sm => {
-                LinearCombination::term(half(), 1)
-                    + LinearCombination::term(imaginary(-half::<C>()), 2)
+                LinearCombination::primitive(1) + LinearCombination::term(-C::imaginary_unit(), 2)
             }
             _ => LinearCombination::primitive(self.index(primitive).expect("basis primitive")),
         }
@@ -111,15 +110,15 @@ impl BasisElements<SpinHalfOperator> for LadderBasis {
 
 impl<C> Basis<SpinHalfOperator, C> for LadderBasis
 where
-    C: One + Neg<Output = C> + ImaginaryUnit,
+    C: One + Add<Output = C> + Div<Output = C> + Neg<Output = C> + ImaginaryUnit,
 {
     fn expand_indices(&self, primitive: &SpinHalfOperator) -> LinearCombination<usize, C> {
         use SpinHalfOperator::*;
         match primitive {
-            Sx => LinearCombination::primitive(1) + LinearCombination::primitive(2),
+            Sx => LinearCombination::term(half(), 1) + LinearCombination::term(half(), 2),
             Sy => {
-                LinearCombination::term(imaginary(-C::one()), 1)
-                    + LinearCombination::term(imaginary(C::one()), 2)
+                LinearCombination::term(imaginary(-half::<C>()), 1)
+                    + LinearCombination::term(imaginary(half::<C>()), 2)
             }
             _ => LinearCombination::primitive(self.index(primitive).expect("basis primitive")),
         }

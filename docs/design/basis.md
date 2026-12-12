@@ -1,6 +1,6 @@
 # Basis expansion, coordinates, and enumeration
 
-Updated: 2026-11-20
+Updated: 2026-12-12
 
 ## 1. Scope and contract
 
@@ -144,15 +144,15 @@ Spin-half CartesianBasis implements Basis for operators in order `{I,Sx,Sy,Sz}` 
 | `Sx` | `Sx` | `1` |
 | `Sy` | `Sy` | `2` |
 | `Sz` | `Sz` | `3` |
-| `Sp` | `(Sx + i Sy)/2` | None |
+| `Sp` | `Sx + i Sy` | None |
 
 Enumeration is I,Sx,Sy,Sz. State dimension d=2 gives operator size d²=4. Verify enumeration/index/expansion consistency and equal coordinates for Sp and its Cartesian expression.
 
 Verify that SzBasis returns state combinations, CartesianBasis/LadderBasis operator combinations, and map/common constructors accept them into local syntax. LadderBasis enumerates `{I,Sp,Sm,Sz}`. Check member-only outputs and rules/order at both precisions, plus custom local algebras and non-orthonormal bases.
 
-Whole-expression examples are `Sp+Sm` expanding to Sx and `Sx Sx` to I: the first aggregates coefficients, the second evaluates local multiplication. Verify unchanged inputs, retained space, and basis-independent ordinary evaluation.
+Expanding `Sp+Sm` in CartesianBasis collects coefficients to give `2 Sx`. Expanding `Sx Sx` evaluates the local product to give `I/4`. Verify unchanged inputs, retained space, and basis-independent ordinary evaluation.
 
-Expanded syntax works without metadata: expand Sx into Sp+Sm, then back into CartesianBasis for Sx coordinates. Composite tests cover grouping-independent elements/coordinates, rightmost-fastest order, and empty/singleton cases.
+To check re-expansion without metadata, expand Sx into `(Sp+Sm)/2` in LadderBasis and recover Sx in CartesianBasis. Composite tests cover grouping-independent elements/coordinates, rightmost-fastest order, and empty/singleton cases.
 
 ## 7. Public APIs
 

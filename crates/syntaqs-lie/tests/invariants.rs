@@ -11,7 +11,7 @@ use syntaqs_lie::{
     LieError, family::OperatorFamily, numerical::error::NumericalError,
     numerical::options::NumericalOptions, numerical::tolerance::Tolerance,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
 macro_rules! precision_tests {
     ($module:ident,$real:ty) => {
@@ -19,8 +19,8 @@ macro_rules! precision_tests {
             use super::*;
             type R = $real;
             type C = Complex<R>;
-            type Local = LocalOperator<Pauli, C>;
-            type Placed = Operator<u8, Pauli, C>;
+            type Local = LocalOperator<SpinOp, C>;
+            type Placed = Operator<u8, SpinOp, C>;
             fn options() -> NumericalOptions<R> {
                 NumericalOptions::default()
             }
@@ -63,13 +63,13 @@ macro_rules! precision_tests {
                 let a = HilbertSpace::factor(0u8);
                 let b = HilbertSpace::factor(1u8);
                 let space = HilbertSpace::tensor_all([a.clone(), b.clone()]).unwrap();
-                let first: Vec<_> = [Pauli::Sx, Pauli::Sy, Pauli::Sz]
+                let first: Vec<_> = [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
                     .into_iter()
-                    .map(|p| Local::primitive(p).at(&a).unwrap())
+                    .map(|p| Local::primitive(p).scaled(2.).at(&a).unwrap())
                     .collect();
-                let second: Vec<_> = [Pauli::Sx, Pauli::Sy, Pauli::Sz]
+                let second: Vec<_> = [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
                     .into_iter()
-                    .map(|p| Local::primitive(p).at(&b).unwrap())
+                    .map(|p| Local::primitive(p).scaled(2.).at(&b).unwrap())
                     .collect();
                 let (operators, blocks, center, dimension) = match kind {
                     0 => (first, vec![[0, 1, 2]], vec![], 1),
@@ -336,8 +336,8 @@ macro_rules! precision_tests {
 
             #[test]
             fn invalid_candidates_and_settings_fail_before_invariant_analysis() {
-                let x = Local::primitive(Pauli::Sx);
-                let z = Local::primitive(Pauli::Sz);
+                let x = Local::primitive(SpinOp::Sx);
+                let z = Local::primitive(SpinOp::Sz);
                 let settings = options();
                 let nonclosed = OperatorFamily::new([x.clone(), z]).unwrap();
                 assert!(matches!(
@@ -354,7 +354,7 @@ macro_rules! precision_tests {
                     Err(LieError::Numerical(NumericalError::SingularBasis { .. }))
                 ));
                 assert!(dependent.center(&settings).is_err());
-                let nonhermitian = OperatorFamily::new([Local::primitive(Pauli::Sp)]).unwrap();
+                let nonhermitian = OperatorFamily::new([Local::primitive(SpinOp::Sp)]).unwrap();
                 assert!(matches!(
                     nonhermitian.center(&settings),
                     Err(LieError::NonHermitianElement { .. })
@@ -370,7 +370,8 @@ macro_rules! precision_tests {
                 assert!(f.commutant(&invalid).is_err());
                 assert!(f.center(&invalid).is_err());
                 let nonfinite =
-                    OperatorFamily::new([Local::primitive(Pauli::Sx).scaled(R::INFINITY)]).unwrap();
+                    OperatorFamily::new([Local::primitive(SpinOp::Sx).scaled(R::INFINITY)])
+                        .unwrap();
                 assert!(nonfinite.center(&settings).is_err());
                 assert!(nonfinite.commutant(&settings).is_err());
             }

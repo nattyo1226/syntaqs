@@ -267,11 +267,9 @@ macro_rules! precision_tests {
             fn spin_workflow_agrees_with_pauli_matrices() {
                 use syntaqs_spin_half::operator::SpinHalfOperator as P;
                 type Op = LocalOperator<P, C>;
-                let x = Op::primitive(P::Sx);
-                let y = Op::primitive(P::Sy);
+                let [x, y, z] = [P::Sx, P::Sy, P::Sz].map(|axis| Op::primitive(axis).scaled(2.));
                 let target = &x + &y;
-                let family =
-                    OperatorFamily::new([x, y, Op::primitive(P::Sz), Op::identity()]).unwrap();
+                let family = OperatorFamily::new([x, y, z, Op::identity()]).unwrap();
                 workflow(&family, &target, 1.);
                 dense_reference(&family, 2, &matrices(2));
             }
@@ -456,9 +454,8 @@ macro_rules! precision_tests {
                 type Local = LocalOperator<P, C>;
                 let factors: Vec<_> = (0..80u8).map(|i| HilbertSpace::factor(Factor(i))).collect();
                 let space = HilbertSpace::tensor_all(factors.iter().cloned()).unwrap();
-                let x = Local::primitive(P::Sx).at(&factors[0]).unwrap();
-                let y = Local::primitive(P::Sy).at(&factors[0]).unwrap();
-                let z = Local::primitive(P::Sz).at(&factors[0]).unwrap();
+                let [x, y, z] = [P::Sx, P::Sy, P::Sz]
+                    .map(|axis| Local::primitive(axis).scaled(2.).at(&factors[0]).unwrap());
                 let target = (&x + &y).unwrap();
                 let family =
                     OperatorFamily::new_in([x, y, z, Operator::identity()], &space).unwrap();

@@ -1,6 +1,6 @@
 # Local algebras and primitives
 
-Last updated: 2026-11-17
+Last updated: 2026-12-12
 
 ## 1. Scope and type responsibilities
 
@@ -43,9 +43,15 @@ The trace of local identity and spectator factors comes from O's Identity and Tr
 
 The state-space dimensions are respectively 2, 2, and 3; operator-space dimensions are 4, 4, and 9. These are distinct from variant counts and selected-basis sizes. Zero is represented by an empty linear combination or expression.
 
-The spin-half CartesianBasis, fermion MajoranaBasis, and spin-one CartesianBasis are orthonormal under the [HS inner product](primitive-expression.md#41-dimension-normalized-hilbertschmidt-inner-products) divided by the state-space dimension d. This condition does not apply to every primitive or arbitrary custom Basis. Ladder operators are defined through their connection to Cartesian components.
+Both spin crates use physical angular momentum with ℏ = 1. The components
+satisfy `[Sx,Sy] = i Sz` and cyclic permutations. With `S± = Sx ± i Sy`,
+the Casimir is `Sx² + Sy² + Sz² = Sz² + (Sp Sm + Sm Sp)/2 = s(s+1) I`.
+[Model couplings](models.md) multiply products of these physical spins.
 
-Spin-half follows the [Pauli-matrix convention](#6-spin-12-conventions), with `Sp=(Sx+iSy)/2` and `Sm=(Sx−iSy)/2`. Physical spin J is `J=S/2` for spin-half and `J=√(2/3) S` for spin-one, expressed with existing scalar multiplication. There is no helper API for constructing physical spin. Fermion and spin-one details appear below; model coupling constants follow [model construction](models.md).
+Under the [HS inner product](primitive-expression.md#41-dimension-normalized-hilbertschmidt-inner-products)
+`Tr(A†B)/d`, both spin operator bases in each crate are orthogonal. To
+recover an expansion coefficient, divide the overlap with each basis element
+by its squared norm, `a_k = ⟨B_k,A⟩ / ⟨B_k,B_k⟩`. The fermion MajoranaBasis is orthonormal.
 
 ## 3. Consistency of mathematical capabilities
 
@@ -90,17 +96,17 @@ Space dimensions apply the span of the primitive specified in `space.dim::<P>()`
 
 ## 6. Spin-1/2 conventions
 
-With `hbar = 1`, primitives are Pauli matrices and physical angular momentum is `J = S/2`. Their relation to Pauli matrices is
+For spin 1/2, the Casimir is `3I/4`. Each component is half a Pauli matrix.
 
 ```math
-S^\alpha = \sigma^\alpha
+S^\alpha = \sigma^\alpha/2
 ```
 
 The ladder operators are
 
 ```math
-S^+ = (S^x + iS^y)/2, \qquad
-S^- = (S^x - iS^y)/2
+S^+ = S^x + iS^y, \qquad
+S^- = S^x - iS^y
 ```
 
 The default local basis order is
@@ -109,14 +115,14 @@ The default local basis order is
 (|\uparrow\rangle, |\downarrow\rangle)
 ```
 
-These correspond to `Sz` eigenvalues `+1` and `-1`, and physical `Jz` magnetic quantum numbers `+1/2` and `-1/2`. Local matrix representations in this basis are:
+The corresponding `Sz` eigenvalues are `+1/2` and `−1/2`. In this order the matrices are
 
 ```math
-S^x =
+S^x = \frac12
 \begin{pmatrix}0&1\\1&0\end{pmatrix}, \qquad
-S^y =
+S^y = \frac12
 \begin{pmatrix}0&-i\\i&0\end{pmatrix}, \qquad
-S^z =
+S^z = \frac12
 \begin{pmatrix}1&0\\0&-1\end{pmatrix}
 ```
 
@@ -127,7 +133,13 @@ S^- =
 \begin{pmatrix}0&0\\1&0\end{pmatrix}
 ```
 
-The state basis `SzBasis` is ordered `[Up,Down]`; operator bases `CartesianBasis` and `LadderBasis` are `[I,Sx,Sy,Sz]` and `[I,Sp,Sm,Sz]`. State-space dimension is 2 and operator-space dimension is 4. CartesianBasis is orthonormal under `Tr(A†B)/2`; ladder elements need not have the same unit norm.
+The state basis `SzBasis` is ordered `[Up,Down]`; operator bases `CartesianBasis` and `LadderBasis` are `[I,Sx,Sy,Sz]` and `[I,Sp,Sm,Sz]`. State-space dimension is 2 and operator-space dimension is 4. The squared norms under `Tr(A†B)/2` in these orders are `[1,1/4,1/4,1/4]` and `[1,1/2,1/2,1/4]`.
+
+Spin-half Cartesian expansion requires `C: One + Neg + ImaginaryUnit`. Ladder expansion,
+Act, and Product also require `Add + Div` with arithmetic output C. These
+bounds apply even when the selected variant acts with unit amplitude. Division
+must represent fractions such as `1/2` in `Sx = (Sp + Sm)/2` and `1/4` in
+`Sx² = I/4`. The ladder product is `Sp Sm = I/2 + Sz`.
 
 All primitives are even and the parity operator is I. See the [spin-half source](../../crates/syntaqs-spin-half/src/lib.rs) for local rules and bases, and [contracts.rs](../../crates/syntaqs-spin-half/tests/contracts.rs) for independent matrix references covering all local rules, algebraic laws, and bases. Rules return mathematically simplified coefficients directly; expression construction and storage require no evaluation capabilities.
 
@@ -298,30 +310,28 @@ enum SpinOneOperator {
 
 State order is `(|+1>,|0>,|-1>)`, with Kronecker-delta inner products. Zero is the normalized state with magnetic quantum number 0; the zero vector is an empty linear combination. State-space dimension is 3 and operator-space dimension is 9.
 
-Let J be physical spin-1 and `c=√(3/2)`. Normalized primitives are `S_alpha=c J_alpha`, where J is ordinary angular momentum with ℏ=1.
+For spin 1, the Casimir is `2I`. The physical spin matrices are
 
 ```math
-S_x=\frac{\sqrt3}{2}\begin{pmatrix}0&1&0\\1&0&1\\0&1&0\end{pmatrix},\quad
-S_y=\frac{\sqrt3}{2}\begin{pmatrix}0&-i&0\\i&0&-i\\0&i&0\end{pmatrix},\quad
-S_z=c\operatorname{diag}(1,0,-1).
+S_x=\frac{1}{\sqrt2}\begin{pmatrix}0&1&0\\1&0&1\\0&1&0\end{pmatrix},\quad
+S_y=\frac{1}{\sqrt2}\begin{pmatrix}0&-i&0\\i&0&-i\\0&i&0\end{pmatrix},\quad
+S_z=\operatorname{diag}(1,0,-1).
 ```
 
-Quadrupoles are defined as follows.
+In the definitions below, `{A,B}=AB+BA` denotes the anticommutator.
 
 | Primitive | Definition |
 | --- | --- |
-| `Dxy` | `c (Jx²−Jy²)=(Sx²−Sy²)/c` |
-| `Q0` | `(3Jz²−2I)/√2=√2(Sz²−I)` |
-| `Qxy/Qyz/Qzx` | `c {Jx,Jy}`, `c {Jy,Jz}`, and `c {Jz,Jx}`, respectively |
+| `Dxy` | `Sx²−Sy²` |
+| `Q0` | `(3Sz²−2I)/√3` |
+| `Qxy/Qyz/Qzx` | `{Sx,Sy}`, `{Sy,Sz}`, and `{Sz,Sx}`, respectively |
 | `Sp/Sm` | `Sx±iSy` |
-| `Q1p/Q1m` | `Qzx±iQyz={Sz,Sp/m}/c` |
-| `Q2p/Q2m` | `Dxy±iQxy=(Sp/m)²/c` |
+| `Q1p/Q1m` | `Qzx±iQyz={Sz,S±}` |
+| `Q2p/Q2m` | `Dxy±iQxy=S±²` |
 
-Identity, the three Cartesian spin components, and the five quadrupoles form
-nine Hermitian elements with ordinary squared HS norm 3, orthonormal under
-`Tr(A†B)/3`. Spin and quadrupole components retain their respective rotation
-subspaces. Physical J is obtained by scaling S by `√(2/3)`; there is no separate
-helper API.
+The Casimir fixes the dipole scale. The five Cartesian quadrupoles use the
+same ordinary squared HS norm as the three dipoles, so these eight traceless
+Hermitian elements satisfy `Tr(B_a B_b) = 2 δ_ab`. Identity has `Tr(I²) = 3`.
 
 ### 9.2. Bases and expansion
 
@@ -331,7 +341,9 @@ helper API.
 | `CartesianBasis` | `[I,Sx,Sy,Sz,Dxy,Q0,Qxy,Qyz,Qzx]` |
 | `LadderBasis` | `[I,Sp,Sm,Sz,Q0,Q1p,Q1m,Q2p,Q2m]` |
 
-CartesianBasis is orthonormal under the dimension-normalized HS inner product. LadderBasis is orthogonal: I, Sz, and Q0 have squared norm 1, and the six ladder elements have squared norm 2. Ladder operators prioritize their direct connection to Cartesian components over uniform norms. Ordinary squared HS norms are respectively 3 and 6.
+Under `Tr(A†B)/3`, identity has squared norm 1 in both bases. All eight
+other Cartesian elements have squared norm 2/3. In LadderBasis, Sz and Q0
+have squared norm 2/3 and the six ladder elements have squared norm 4/3.
 
 Each pair transforms as `L_±=A±iB`, `A=(L_++L_-)/2`, and `B=(L_+−L_-)/(2i)`. I, Sz, and Q0 are shared by both bases; nonmembers have index None. Nine operator coordinates are distinct from a 3×3 action matrix in a state basis.
 
@@ -350,15 +362,15 @@ All 225 products and 45 actions directly return finite linear combinations. Math
 Results follow the target basis's enumeration order. Local products use no matrix-unit conversion, dense matrices, or symbolic computation. Mathematically simplified final coefficients are generated in the selected precision.
 
 ```math
-[S_x,S_y]=icS_z,\quad \sum_\alpha S_\alpha^2=3I,\quad
-S_z^2=I+Q_0/\sqrt2,\quad Q_0^2=I-Q_0/\sqrt2,
+[S_x,S_y]=iS_z,\quad \sum_\alpha S_\alpha^2=2I,\quad
+S_z^2=\frac23 I+Q_0/\sqrt3,\quad Q_0^2=\frac23 I-Q_0/\sqrt3,
 ```
 
 ```math
-S_\pm^2=cQ_{2\pm},\quad \{S_z,S_\pm\}=cQ_{1\pm},\quad S_\pm^3=0.
+S_\pm^2=Q_{2\pm},\quad \{S_z,S_\pm\}=Q_{1\pm},\quad S_\pm^3=0.
 ```
 
-Nonzero transition amplitudes of Sp and Sm are √3; Sx amplitudes between adjacent states are √3/2. Sz eigenvalues are `c,0,−c`; magnetic quantum numbers in state names refer to physical Jz. Adjoint swaps Sp/Sm, Q1p/Q1m, and Q2p/Q2m, preserving the other nine elements. Ordinary trace is 3 for I and 0 for the other 14 elements.
+Sp and Sm have nonzero amplitudes √2. Sx connects adjacent states with amplitude 1/√2. Sz has eigenvalues `1,0,−1`. Adjoint swaps Sp/Sm, Q1p/Q1m, and Q2p/Q2m, preserving the other nine elements. Ordinary trace is 3 for I and 0 for the other 14 elements.
 
 ### 9.4. Coefficient capabilities and shared APIs
 
@@ -381,8 +393,32 @@ All states and operators are even; the parity operator is I. Ordinary and graded
 
 ### 9.6. Verification targets and tests
 
-[contracts.rs](../../crates/syntaqs-spin-one/tests/contracts.rs) builds references from independent physical J matrices and the chosen scale. It checks all 225 products, 45 actions, adjoints, trace, associativity, compatible action, both bases, and Gram matrices for f32 and f64.
+[contracts.rs](../../crates/syntaqs-spin-one/tests/contracts.rs) builds references from independent physical spin matrices. It checks all 225 products, 45 actions, adjoints, trace, associativity, compatible action, both bases, and Gram matrices for f32 and f64.
 
 [minimal_scalar.rs](../../crates/syntaqs-spin-one/tests/minimal_scalar.rs) checks minimal bounds for capabilities without square roots. [local_expressions.rs](../../crates/syntaqs-spin-one/tests/local_expressions.rs) checks local expressions and all backends. [tensor_products.rs](../../crates/syntaqs-spin-one/tests/tensor_products.rs) checks composite bases, ordinary / graded spaces, and all backends. [models.rs](../../crates/syntaqs-spin-one/tests/models.rs) checks the three physical models, energies, and construction capabilities.
 
 Numerical comparisons use complex magnitude: `|a−b| <= atol + rtol max(|a|,|b|)`. Current small tests use atol=rtol=2e-5 for f32 and atol=rtol=1e-12 for f64. Verification tolerances are not reused for pruning ordinary evaluation terms. Exact zeros in local rules are distinct from cancellation residuals in general expressions.
+
+## 10. Converting spin coefficients
+
+Keep the physical couplings passed to [XYZ, Heisenberg, and BLBQ](models.md)
+unchanged. For handwritten terms or saved operator coordinates in a convention
+with unit Cartesian norms under `Tr(A†B)/d`, multiply the coefficient by the
+following factor for **each** primitive in the term.
+
+| Primitive in the source convention | Coefficient multiplier |
+| --- | --- |
+| Identity in either spin crate | `1` |
+| Spin-half Pauli X, Y, Z | `2` |
+| Spin-half unit-amplitude Sp, Sm | `1` |
+| Spin-one nonidentity primitives, including ladder combinations of unit-norm Cartesian elements | `√(3/2)` |
+
+If `B_new = r B_old`, equality of the represented operators requires
+`a_new = a_old / r`. For example, a Pauli string with `k` occupied sites
+takes a multiplier of `2^k`. A field `−0.2 X` becomes `−0.4 Sx`, and
+`−(J/4) Z_i Z_j` becomes `−J Sz_i Sz_j`. For spin one, a product of two
+Cartesian components takes a multiplier of `3/2` and its square takes `9/4`.
+
+Apply this conversion once to the coordinates in the selected basis.
+State amplitudes and action matrices for the same physical operator in the
+same state basis need no conversion.

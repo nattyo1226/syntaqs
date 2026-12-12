@@ -12,24 +12,21 @@
 //! use num_complex::Complex;
 //! use syntaqs_core::expression::local::LocalOperator;
 //! use syntaqs_lie::{decomposition::DecompositionOptions, LieError, numerical::options::NumericalOptions, family::OperatorFamily};
-//! use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+//! use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 //!
-//! type Op = LocalOperator<Pauli, Complex<f64>>;
-//! let x = Op::primitive(Pauli::Sx);
-//! let y = Op::primitive(Pauli::Sy);
-//! let z = Op::primitive(Pauli::Sz);
-//! let family = OperatorFamily::new([x.clone(), z])?;
+//! type Op = LocalOperator<SpinOp, Complex<f64>>;
+//! // The Pauli matrices are twice the physical spin components.
+//! let [x, y, z] = [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz].map(|p| Op::primitive(p).scaled(2.));
+//! let family = OperatorFamily::new([x.clone(), z.clone()])?;
 //! let options = NumericalOptions::<f64>::default();
 //! let gram = family.gram(&options)?;
 //! assert!(gram.validate()?.passed()); // Hermiticity and independence, not closure.
 //! let factor = gram.factorize()?;
-//! let projection = factor.project(&(x + y))?;
+//! let projection = factor.project(&(&x + &y))?;
 //! assert_eq!(projection.coordinates().values().as_slice().unwrap(), &[1., 0.]);
 //! assert_eq!(projection.residual_norm(), 1.);
 //! assert!(!projection.in_span());
-//! let full = OperatorFamily::new([
-//!     Op::primitive(Pauli::Sx), Op::primitive(Pauli::Sy), Op::primitive(Pauli::Sz),
-//! ])?;
+//! let full = OperatorFamily::new([x, y, z])?;
 //! let constants = full.structure_constants(&options)?;
 //! assert_eq!(constants.values()[(2, 0, 1)], 2.);
 //! let killing = constants.adjoint().killing_form()?;

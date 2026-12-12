@@ -9,9 +9,11 @@ use syntaqs_core::{
     space::Dimension, space::DimensionOverflow,
 };
 
-use crate::coefficient::{half, imaginary};
+use crate::coefficient::{half, imaginary, quarter};
 
-/// The identity, Pauli matrices, and spin-1/2 raising and lowering operators.
+/// The identity and physical spin-1/2 operators with `hbar = 1`.
+///
+/// The Cartesian components satisfy `Sx² + Sy² + Sz² = 3I/4`.
 ///
 /// These six primitives span the four-dimensional operator space and are
 /// linearly dependent. Structural equality distinguishes their variants.
@@ -19,15 +21,15 @@ use crate::coefficient::{half, imaginary};
 pub enum SpinHalfOperator {
     /// The identity operator.
     I,
-    /// The Pauli X matrix.
+    /// Half the Pauli X matrix.
     Sx,
-    /// The Pauli Y matrix.
+    /// Half the Pauli Y matrix.
     Sy,
-    /// The Pauli Z matrix.
+    /// Half the Pauli Z matrix.
     Sz,
-    /// The raising operator `(Sx + i Sy)/2`.
+    /// The raising operator `Sx + i Sy`.
     Sp,
-    /// The lowering operator `(Sx - i Sy)/2`.
+    /// The lowering operator `Sx - i Sy`.
     Sm,
 }
 
@@ -55,25 +57,33 @@ where
         // Direct rules: analytically zero terms are omitted; each result keeps basis order.
         match (*self, *rhs) {
             (I, op) | (op, I) => Lc::primitive(op),
-            (Sx, Sx) | (Sy, Sy) | (Sz, Sz) => Lc::primitive(I),
-            (Sx, Sy) => Lc::term(imaginary(C::one()), Sz),
-            (Sy, Sx) => Lc::term(imaginary(-C::one()), Sz),
-            (Sy, Sz) => Lc::term(imaginary(C::one()), Sx),
-            (Sz, Sy) => Lc::term(imaginary(-C::one()), Sx),
-            (Sz, Sx) => Lc::term(imaginary(C::one()), Sy),
-            (Sx, Sz) => Lc::term(imaginary(-C::one()), Sy),
-            (Sx, Sp) | (Sm, Sx) | (Sm, Sp) => Lc::term(half::<C>(), I) + Lc::term(-half::<C>(), Sz),
-            (Sx, Sm) | (Sp, Sx) | (Sp, Sm) => Lc::term(half::<C>(), I) + Lc::term(half::<C>(), Sz),
-            (Sy, Sp) => Lc::term(imaginary(half::<C>()), I) + Lc::term(imaginary(-half::<C>()), Sz),
-            (Sy, Sm) => {
-                Lc::term(imaginary(-half::<C>()), I) + Lc::term(imaginary(-half::<C>()), Sz)
+            (Sx, Sx) | (Sy, Sy) | (Sz, Sz) => Lc::term(quarter::<C>(), I),
+            (Sx, Sy) => Lc::term(imaginary(half::<C>()), Sz),
+            (Sy, Sx) => Lc::term(imaginary(-half::<C>()), Sz),
+            (Sy, Sz) => Lc::term(imaginary(half::<C>()), Sx),
+            (Sz, Sy) => Lc::term(imaginary(-half::<C>()), Sx),
+            (Sz, Sx) => Lc::term(imaginary(half::<C>()), Sy),
+            (Sx, Sz) => Lc::term(imaginary(-half::<C>()), Sy),
+            (Sx, Sp) | (Sm, Sx) => Lc::term(quarter::<C>(), I) + Lc::term(-half::<C>(), Sz),
+            (Sx, Sm) | (Sp, Sx) => Lc::term(quarter::<C>(), I) + Lc::term(half::<C>(), Sz),
+            (Sm, Sp) => Lc::term(half::<C>(), I) + Lc::term(-C::one(), Sz),
+            (Sp, Sm) => Lc::term(half::<C>(), I) + Lc::primitive(Sz),
+            (Sy, Sp) => {
+                Lc::term(imaginary(quarter::<C>()), I) + Lc::term(imaginary(-half::<C>()), Sz)
             }
-            (Sp, Sy) => Lc::term(imaginary(half::<C>()), I) + Lc::term(imaginary(half::<C>()), Sz),
-            (Sm, Sy) => Lc::term(imaginary(-half::<C>()), I) + Lc::term(imaginary(half::<C>()), Sz),
-            (Sz, Sp) => Lc::primitive(Sp),
-            (Sz, Sm) => Lc::term(-C::one(), Sm),
-            (Sp, Sz) => Lc::term(-C::one(), Sp),
-            (Sm, Sz) => Lc::primitive(Sm),
+            (Sy, Sm) => {
+                Lc::term(imaginary(-quarter::<C>()), I) + Lc::term(imaginary(-half::<C>()), Sz)
+            }
+            (Sp, Sy) => {
+                Lc::term(imaginary(quarter::<C>()), I) + Lc::term(imaginary(half::<C>()), Sz)
+            }
+            (Sm, Sy) => {
+                Lc::term(imaginary(-quarter::<C>()), I) + Lc::term(imaginary(half::<C>()), Sz)
+            }
+            (Sz, Sp) => Lc::term(half::<C>(), Sp),
+            (Sz, Sm) => Lc::term(-half::<C>(), Sm),
+            (Sp, Sz) => Lc::term(-half::<C>(), Sp),
+            (Sm, Sz) => Lc::term(half::<C>(), Sm),
             (Sp, Sp) | (Sm, Sm) => Lc::zero(),
         }
     }

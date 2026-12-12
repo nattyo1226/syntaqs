@@ -1,6 +1,6 @@
 # syntaqs requirements
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Purpose
 
@@ -79,6 +79,7 @@ See [bases](design/basis.md) and [export](design/export.md).
 - Support one-dimensional chains with site count, order, and boundary conditions, nearest-neighbor edges, and ordered many-site relations.
 - Borrow caller-owned site-ordered data to connect it to geometry, validating lengths and referenced positions.
 - Support multiple leaves, nesting, and empty spaces at sites; distinguish site order from the full space's factor order.
+- Use physical spin components with `Sx² + Sy² + Sz² = s(s+1) I` for both spin systems in units of ℏ.
 - Construct spin-1/2 XYZ and Heisenberg models; spin-1 XYZ, Heisenberg, and BLBQ models; and standard/symmetric fermionic Hubbard models as shared core expressions. Construct Neel states using expression building blocks.
 - Preserve the physical meaning of couplings by compensating for primitive normalization. Do not silently discard constant shifts.
 - Specify boundary conventions for zero, one, and two sites, and validate assignments even without edges or nonzero couplings.
@@ -137,7 +138,7 @@ algebraic and numerical computation:
 4. Compare algebraic results, independent small-system reference matrices, and
    numerical backends within explicit tolerances.
 
-For physical spins `J_i=S_i/2` and real coupling `g`, the Hamiltonian is `H=-g Σ⟨i,j⟩ J_i·J_j=-(g/4) Σ⟨i,j⟩ S_i·S_j`. On an open chain of length L≥1, the Neel expectation is `g(L−1)/4`; it is zero for zero sites. Positive g is ferromagnetic.
+For real coupling `g`, the spin-half Hamiltonian is `H=-g Σ⟨i,j⟩ S_i·S_j`. On an open chain of length L≥1, the Neel expectation is `g(L−1)/4`; it is zero for zero sites. Positive g is ferromagnetic.
 
 Lie acceptance also compares the complete public workflow with independent small
 matrices at both precisions, including nonorthonormal bases, graded brackets, full

@@ -10,17 +10,17 @@
 //! use syntaqs_spin_one::SzBasis;
 //! ```
 //!
-//! With `hbar = 1`, physical spin `Jz` has eigenvalues `1, 0, -1` in
-//! state order `Plus, Zero, Minus`. Cartesian primitives are `S = sqrt(3/2) J`.
+//! With `hbar = 1`, the physical spin primitives satisfy `Sx² + Sy² + Sz² = 2I`.
+//! The eigenvalues of `Sz` are `1, 0, -1` in state order `Plus, Zero, Minus`.
 //! [`state::SpinOneState::Zero`] is a normalized state,
 //! whereas a zero vector is an empty linear combination. The fifteen operator
 //! values span a nine-dimensional space; their structural equality does not
 //! identify different linear combinations representing the same operator.
 //!
-//! [`basis::CartesianBasis`] and [`basis::LadderBasis`] are complete, orthogonal operator
-//! bases. Cartesian elements are orthonormal under `Tr(A†B)/3`; the ladder
-//! basis has squared norms 1 for `I, Sz, Q0` and 2 for its six ladder elements.
-//! Products of elements of the
+//! [`basis::CartesianBasis`] and [`basis::LadderBasis`] are complete, orthogonal
+//! operator bases. Under `Tr(A†B)/3`, identity has squared norm 1 and the
+//! traceless Cartesian elements have squared norm 2/3. The six non-Hermitian
+//! ladder elements have squared norm 4/3. Products of elements of the
 //! same basis stay in that basis. Products of shared elements `I, Sz, Q0` stay
 //! in their common span; mixed Cartesian/ladder products use Cartesian elements.
 //! Identity multiplication preserves the other primitive.
@@ -32,9 +32,9 @@
 //! type Spin = SpinOne<Complex<f64>>;
 //! let raised = Spin::state(Ket::Zero).act(&Spin::operator(Op::Sp));
 //! let amplitude = Spin::state(Ket::Plus).inner_product(&raised);
-//! assert!((amplitude.re - 3.0_f64.sqrt()).abs() < 1e-12);
+//! assert!((amplitude.re - 2.0_f64.sqrt()).abs() < 1e-12);
 //! let squared = <Op as Product<Complex<f64>>>::product(&Op::Sp, &Op::Sp);
-//! assert_eq!(squared, syntaqs_core::expression::parts::linear_combination::LinearCombination::term(Complex::new((3.0_f64/2.0).sqrt(), 0.0), Op::Q2p));
+//! assert_eq!(squared, syntaqs_core::expression::parts::linear_combination::LinearCombination::primitive(Op::Q2p));
 //! ```
 //!
 //! Products and state actions use `Complex<R>` with `R: num_traits::Float`.
@@ -76,7 +76,7 @@ pub(crate) use state::SpinOneState;
 /// let space = a.tensor(&b)?;
 /// let psi = Spin::state_tensor_from([Ket::Plus, Ket::Minus], &space)?;
 /// let zz = Spin::operator_product_from([(Op::Sz, &a), (Op::Sz, &b)])?;
-/// assert!((psi.expectation(&zz)?.re + 1.5).abs() < 1e-5);
+/// assert!((psi.expectation(&zz)?.re + 1.0).abs() < 1e-5);
 /// # Ok::<(), syntaqs_core::expression::error::ExpressionError>(())
 /// ```
 ///

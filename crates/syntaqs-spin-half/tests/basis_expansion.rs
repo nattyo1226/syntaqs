@@ -42,9 +42,9 @@ fn matrix<T: Real>(p: Op) -> Matrix<T> {
     use Op::*;
     match p {
         I => [[c(1.0, 0.0), c(0.0, 0.0)], [c(0.0, 0.0), c(1.0, 0.0)]],
-        Sx => [[c(0.0, 0.0), c(1.0, 0.0)], [c(1.0, 0.0), c(0.0, 0.0)]],
-        Sy => [[c(0.0, 0.0), c(0.0, -1.0)], [c(0.0, 1.0), c(0.0, 0.0)]],
-        Sz => [[c(1.0, 0.0), c(0.0, 0.0)], [c(0.0, 0.0), c(-1.0, 0.0)]],
+        Sx => [[c(0.0, 0.0), c(0.5, 0.0)], [c(0.5, 0.0), c(0.0, 0.0)]],
+        Sy => [[c(0.0, 0.0), c(0.0, -0.5)], [c(0.0, 0.5), c(0.0, 0.0)]],
+        Sz => [[c(0.5, 0.0), c(0.0, 0.0)], [c(0.0, 0.0), c(-0.5, 0.0)]],
         Sp => [[c(0.0, 0.0), c(1.0, 0.0)], [c(0.0, 0.0), c(0.0, 0.0)]],
         Sm => [[c(0.0, 0.0), c(0.0, 0.0)], [c(1.0, 0.0), c(0.0, 0.0)]],
     }
@@ -72,9 +72,9 @@ fn check_local<T: Real>() {
             });
             let expected = [
                 (m[0][0] + m[1][1]) / c(2.0, 0.0),
-                (m[0][1] + m[1][0]) / c(2.0, 0.0),
-                c::<T>(0.0, 0.5) * (m[0][1] - m[1][0]),
-                (m[0][0] - m[1][1]) / c(2.0, 0.0),
+                m[0][1] + m[1][0],
+                c::<T>(0.0, 1.0) * (m[0][1] - m[1][0]),
+                m[0][0] - m[1][1],
             ];
             let expanded = op.expand(&basis).unwrap();
             let via_ladder = op.expand(&LadderBasis).unwrap().expand(&basis).unwrap();
@@ -103,7 +103,7 @@ fn check_local<T: Real>() {
             close(psi.inner_product(&psi), c(0.78, 0.0)); // The input is unchanged.
         }
     }
-    let zero = Lo::<T>::primitive(Sp) + Lo::primitive(Sm) - Lo::primitive(Sx);
+    let zero = Lo::<T>::primitive(Sp) + Lo::primitive(Sm) - Lo::primitive(Sx).scaled(c(2.0, 0.0));
     assert!(zero.coordinates(&basis).unwrap().is_empty());
     assert!(
         zero.expand(&basis)
@@ -327,7 +327,7 @@ fn spaces_binding_spectators_zero_and_unit_are_preserved() {
     let coords = Lo::<f64>::primitive(Op::Sp).coordinates(&basis).unwrap();
     assert_eq!(
         coords.into_entries().collect::<Vec<_>>(),
-        vec![(vec![1], c(0.5, 0.0)), (vec![2], c(0.0, 0.5))]
+        vec![(vec![1], c(1.0, 0.0)), (vec![2], c(0.0, 1.0))]
     );
 }
 

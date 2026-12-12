@@ -48,8 +48,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Run `cargo run` to print `Expectation: -1`. Here `Sz` is Pauli Z, so the
-product has expectation −1 in `|up,down>`.
+Run `cargo run` to print `Expectation: -0.25`. In `|up,down>`, the two `Sz`
+eigenvalues are +1/2 and −1/2. For Pauli Z, use `2 Sz` on each factor.
+See [converting spin coefficients](docs/design/local-structure.md#10-converting-spin-coefficients)
+when migrating handwritten expressions or saved coordinates.
 
 ## Crates
 

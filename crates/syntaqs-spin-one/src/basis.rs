@@ -18,14 +18,15 @@ pub struct SzBasis;
 
 /// The orthogonal Hermitian basis `I, Sx, Sy, Sz, Dxy, Q0, Qxy, Qyz, Qzx`.
 ///
-/// Orthonormal under the dimension-normalized inner product `Tr(A† B)/3`.
+/// The dimension-normalized inner product `Tr(A†B)/3` gives squared norm 1
+/// for `I` and 2/3 for each spin or quadrupole component.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CartesianBasis;
 
 /// The orthogonal basis `I, Sp, Sm, Sz, Q0, Q1p, Q1m, Q2p, Q2m`.
 ///
-/// Dimension-normalized squared norms are 1 for I, Sz and Q0, and 2
-/// for the six ladder elements. No spherical-tensor phase factors are applied.
+/// Dimension-normalized squared norms are 1 for `I`, 2/3 for `Sz` and `Q0`,
+/// and 4/3 for the six ladder elements.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LadderBasis;
 

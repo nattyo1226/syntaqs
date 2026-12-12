@@ -1,6 +1,6 @@
 # Operator families, Lie representations, and real HS projection
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Scope and contexts
 
@@ -346,7 +346,10 @@ ordinary/graded signs and primitives without Clone or Dimension. General native
 linkage and check commands are in [verification](verification.md).
 
 [Representation tests](../../crates/syntaqs-lie/tests/representations.rs) check
-Pauli su(2) constants and `K=-8I`, abelian zero Killing forms, antisymmetry,
+two spin-half conventions. For `[Sx,Sy,Sz,I]` they verify
+`G=diag(1/4,1/4,1/4,1)`, cyclic structure constants +1 and reversed
+constants −1, and `K=diag(−2,−2,−2,0)`. The Pauli family `[2 Sx,2 Sy,2 Sz]`
+has constants ±2 and `K=−8I`. The tests also cover abelian zero Killing forms, antisymmetry,
 Jacobi, direct and coefficient adjoint actions, nonorthonormal transforms,
 `K_new=U^T K_old U`, closure failures, orthogonalization, and numerical/context
 errors at both precisions. A two-mode odd-Majorana example compares the ordinary

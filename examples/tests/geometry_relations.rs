@@ -62,7 +62,7 @@ fn check_spin_placements<const K: usize>(boundary: Boundary, expected: &[[usize;
         let mapped = SpinHalf::<C>::try_operator_product(
             axes.into_iter()
                 .zip(&leaves)
-                .map(|(axis, leaf)| SpinHalf::<C>::operator(axis).at(leaf)),
+                .map(|(axis, leaf)| SpinHalf::<C>::operator(axis).scaled(2.0).at(leaf)),
         )
         .unwrap()
         .bind(&ambient)
@@ -70,7 +70,7 @@ fn check_spin_placements<const K: usize>(boundary: Boundary, expected: &[[usize;
         let manual = SpinHalf::<C>::try_operator_product(
             axes.into_iter()
                 .zip(placement)
-                .map(|(axis, &i)| SpinHalf::<C>::operator(axis).at(&sites[i])),
+                .map(|(axis, &i)| SpinHalf::<C>::operator(axis).scaled(2.0).at(&sites[i])),
         )
         .unwrap()
         .bind(&ambient)
@@ -155,7 +155,11 @@ fn mapper_constructs_all_37_pauli_strings_with_support_at_most_two_once() {
                 let axis = digits % 3;
                 digits /= 3;
                 labels[*site.factor_index().unwrap()] = axis + 1;
-                factors.push(SpinHalf::<C>::operator([S::Sx, S::Sy, S::Sz][axis]).at(site));
+                factors.push(
+                    SpinHalf::<C>::operator([S::Sx, S::Sy, S::Sz][axis])
+                        .scaled(2.0)
+                        .at(site),
+                );
             }
             assert!(seen.insert(labels));
             let operator = SpinHalf::<C>::try_operator_product(factors)

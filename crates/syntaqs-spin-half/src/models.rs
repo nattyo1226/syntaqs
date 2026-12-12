@@ -1,10 +1,8 @@
 //! Spin models built on a chain and caller-owned site spaces.
 
-use crate::coefficient::quarter;
 use crate::{SpinHalf, SpinHalfOperator};
 use alloc::vec::Vec;
-use core::ops::{Add, Div, Neg};
-use num_traits::One;
+use core::ops::Neg;
 use syntaqs_core::{
     expression::error::ExpressionError, space::HilbertSpace, space::SpaceError, system::OperatorOf,
 };
@@ -42,7 +40,7 @@ fn model_space<I: Ord>(
 pub struct SpinHalfModels<Q>(core::marker::PhantomData<fn() -> Q>);
 
 impl<C> SpinHalfModels<SpinHalf<C>> {
-    /// Builds `-(1/4) sum_(i,j) sum_(a in i,b in j) (Jx Sx_a Sx_b + Jy Sy_a Sy_b + Jz Sz_a Sz_b)`.
+    /// Builds `-sum_(i,j) sum_(a in i,b in j) (Jx Sx_a Sx_b + Jy Sy_a Sy_b + Jz Sz_a Sz_b)`.
     ///
     /// Each input space is one site, with any number of leaves. All leaf pairs
     /// across nearest-neighbor sites interact; no within-site terms are added.
@@ -50,8 +48,8 @@ impl<C> SpinHalfModels<SpinHalf<C>> {
     /// The exact site count and index uniqueness are checked even without edges.
     /// The result is bound to a tensor sharing the supplied site trees in order.
     /// Zero sites return a zero Hamiltonian bound to the unit space.
-    /// Couplings refer to physical spins J = S/2; fractions must be represented
-    /// by mathematical division, rather than truncating integer arithmetic.
+    /// The primitives are physical spin components. Real couplings give a
+    /// Hermitian Hamiltonian.
     pub fn xyz<I: Ord, R>(
         chain: &Chain,
         factors: &[HilbertSpace<I>],
@@ -60,13 +58,13 @@ impl<C> SpinHalfModels<SpinHalf<C>> {
         jz: R,
     ) -> Result<OperatorOf<SpinHalf<C>, I>, ModelError>
     where
-        C: Clone + From<R> + Neg<Output = C> + One + Add<Output = C> + Div<Output = C>,
+        C: Clone + From<R> + Neg<Output = C>,
     {
         let space = model_space(chain, factors)?;
         let axes = [
-            (SpinHalfOperator::Sx, -C::from(jx) * quarter::<C>()),
-            (SpinHalfOperator::Sy, -C::from(jy) * quarter::<C>()),
-            (SpinHalfOperator::Sz, -C::from(jz) * quarter::<C>()),
+            (SpinHalfOperator::Sx, -C::from(jx)),
+            (SpinHalfOperator::Sy, -C::from(jy)),
+            (SpinHalfOperator::Sz, -C::from(jz)),
         ];
         let mut terms = Vec::new();
         let mapper = SiteMapper::new(chain, factors)?;
@@ -94,7 +92,7 @@ impl<C> SpinHalfModels<SpinHalf<C>> {
         coupling: R,
     ) -> Result<OperatorOf<SpinHalf<C>, I>, ModelError>
     where
-        C: Clone + From<R> + Neg<Output = C> + One + Add<Output = C> + Div<Output = C>,
+        C: Clone + From<R> + Neg<Output = C>,
     {
         Self::xyz(chain, factors, coupling.clone(), coupling.clone(), coupling)
     }

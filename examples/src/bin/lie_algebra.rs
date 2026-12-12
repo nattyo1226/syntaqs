@@ -13,10 +13,10 @@ use syntaqs_lie::{
     decomposition::DecompositionOptions, family::OperatorFamily,
     numerical::options::NumericalOptions, numerical::tolerance::Tolerance,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
-type Local = LocalOperator<Pauli, Complex<f64>>;
-type Placed = Operator<&'static str, Pauli, Complex<f64>>;
+type Local = LocalOperator<SpinOp, Complex<f64>>;
+type Placed = Operator<&'static str, SpinOp, Complex<f64>>;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let left = HilbertSpace::factor("left");
@@ -24,8 +24,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let space = left.tensor(&right)?;
     let mut operators = Vec::new();
     for factor in [&left, &right] {
-        for primitive in [Pauli::Sx, Pauli::Sy, Pauli::Sz] {
-            operators.push(Local::primitive(primitive).at(factor)?);
+        for primitive in [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz] {
+            operators.push(Local::primitive(primitive).scaled(2.).at(factor)?);
         }
     }
     operators.push(Placed::identity());

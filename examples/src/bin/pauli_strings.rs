@@ -70,6 +70,7 @@ fn for_each_pauli_string<C, I, Group>(
 ) -> Result<(), Error>
 where
     I: Ord,
+    C: From<f64>,
     Group: AsRef<[usize]>,
 {
     if sites.iter().any(|site| site.factor_index().is_none()) {
@@ -93,8 +94,8 @@ where
 
         for axes in axis_assignments(support.len()) {
             let factors = axes.into_iter().zip(support).map(|(axis, &i)| {
-                // Sx, Sy and Sz already use Pauli normalization.
-                SpinHalf::<C>::operator(axis).at(&sites[i])
+                // Each occupied site contributes a Pauli matrix 2S.
+                SpinHalf::<C>::operator(axis).scaled(2.0).at(&sites[i])
             });
             let word = SpinHalf::<C>::try_operator_product(factors)?.bind(&space)?;
             emit(word);

@@ -10,9 +10,10 @@
 //! use syntaqs_spin_half::SzBasis;
 //! ```
 //!
-//! Cartesian primitives are Pauli matrices: physical spins are `J = S/2`
-//! with `hbar = 1`. `Sp = (Sx + i Sy)/2`, `Sm = (Sx - i Sy)/2`.
-//! States are ordered `Up, Down`; CartesianBasis is orthonormal under `Tr(A†B)/2`.
+//! Cartesian primitives are physical spins `S = σ/2` with `hbar = 1`, so
+//! `Sx² + Sy² + Sz² = 3I/4`. The ladder operators are `Sp = Sx + i Sy` and
+//! `Sm = Sx - i Sy`. States are ordered `Up, Down`. The Cartesian basis is
+//! orthogonal under `Tr(A†B)/2`, with squared norms 1 for `I` and 1/4 for the spins.
 //! Primitive types carry no numeric precision; the coefficient type is inferred
 //! from the result, specified through a qualified trait call, or selected once
 //! using [`SpinHalf<C>`] and [`syntaqs_core::system::ExpressionFactory`].
@@ -26,7 +27,7 @@
 //! assert_eq!(raised, LinearCombination::primitive(State::Up));
 //!
 //! let squared = <Op as Product<Complex<f32>>>::product(&Op::Sx, &Op::Sx);
-//! assert_eq!(squared, LinearCombination::primitive(Op::I));
+//! assert_eq!(squared, LinearCombination::term(Complex::new(0.25, 0.0), Op::I));
 //! ```
 //!
 //! Local products retain natural primitives; basis expansion is a separate step:
@@ -39,8 +40,8 @@
 //! let product: LinearCombination<Op, Complex<f64>> = Op::I.product(&Op::Sp);
 //! assert_eq!(product, LinearCombination::primitive(Op::Sp));
 //! let expanded = <CartesianBasis as Basis<Op, Complex<f64>>>::expand(&CartesianBasis, &Op::Sp).unwrap();
-//! assert_eq!(expanded, LinearCombination::term(Complex::new(0.5, 0.0), Op::Sx)
-//!     + LinearCombination::term(Complex::new(0.0, 0.5), Op::Sy));
+//! assert_eq!(expanded, LinearCombination::primitive(Op::Sx)
+//!     + LinearCombination::term(Complex::new(0.0, 1.0), Op::Sy));
 //! let elements: Vec<_> = CartesianBasis.elements().collect();
 //! assert_eq!(elements, [Op::I, Op::Sx, Op::Sy, Op::Sz]);
 //! ```
@@ -62,8 +63,8 @@
 //! let sx = Spin::operator(Op::Sx);
 //! let down = Spin::state(State::Down);
 //! let result = up.act(&sx).evaluate();
-//! assert_eq!(down.inner_product(&result), Complex::new(1.0, 0.0));
-//! assert_eq!((sx.clone() * &sx).trace(), Complex::new(2.0, 0.0));
+//! assert_eq!(down.inner_product(&result), Complex::new(0.5, 0.0));
+//! assert_eq!((sx.clone() * &sx).trace(), Complex::new(0.5, 0.0));
 //! ```
 //!
 //! Place local expressions on independently identified factors to form a system:
@@ -82,7 +83,7 @@
 //! let state = syntaqs_core::expression::composite::State::tensor_in([up, down], &h)?;
 //! let sz = Spin::operator(Op::Sz);
 //! let zz = (sz.at(&a)?.clone() * &sz.at(&b)?)?.bind(&h)?;
-//! assert_eq!(state.expectation(&zz)?, Complex::new(-1.0, 0.0));
+//! assert_eq!(state.expectation(&zz)?, Complex::new(-0.25, 0.0));
 //! assert_eq!(zz.trace()?, Complex::new(0.0, 0.0));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -114,7 +115,7 @@ pub(crate) use state::SpinHalfState;
 /// type Spin = SpinHalf<Complex<f32>>;
 /// let up = Spin::state(Ket::Up);
 /// let sx = Spin::operator(Op::Sx);
-/// assert_eq!(up.act(&sx).inner_product(&Spin::state(Ket::Down)), Complex::new(1.0, 0.0));
+/// assert_eq!(up.act(&sx).inner_product(&Spin::state(Ket::Down)), Complex::new(0.5, 0.0));
 /// ```
 ///
 /// Different coefficient precisions cannot be mixed implicitly:

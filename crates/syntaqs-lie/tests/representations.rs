@@ -8,7 +8,7 @@ use syntaqs_lie::{
     LieError, family::OperatorFamily, lie_bracket, numerical::error::NumericalError,
     numerical::options::NumericalOptions, numerical::tolerance::Tolerance,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
 macro_rules! precision_tests {
     ($module:ident, $real:ty) => {
@@ -16,15 +16,19 @@ macro_rules! precision_tests {
             use super::*;
             type R = $real;
             type C = Complex<R>;
-            type Op = LocalOperator<Pauli, C>;
-            fn op(p: Pauli) -> Op {
-                Op::primitive(p)
+            type Op = LocalOperator<SpinOp, C>;
+            fn op(p: SpinOp) -> Op {
+                let primitive = Op::primitive(p);
+                match p {
+                    SpinOp::Sx | SpinOp::Sy | SpinOp::Sz => primitive.scaled(2.),
+                    _ => primitive,
+                }
             }
             fn options() -> NumericalOptions<R> {
                 NumericalOptions::default()
             }
             fn family() -> OperatorFamily<Op> {
-                OperatorFamily::new([op(Pauli::Sx), op(Pauli::Sy), op(Pauli::Sz)]).unwrap()
+                OperatorFamily::new([op(SpinOp::Sx), op(SpinOp::Sy), op(SpinOp::Sz)]).unwrap()
             }
             fn close(a: R, b: R) {
                 assert!(
@@ -54,7 +58,7 @@ macro_rules! precision_tests {
             }
             fn dense_local(a: &Op) -> Array2<C> {
                 let mut coefficients = [0.; 4];
-                for (i, p) in [Pauli::I, Pauli::Sx, Pauli::Sy, Pauli::Sz]
+                for (i, p) in [SpinOp::I, SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
                     .into_iter()
                     .enumerate()
                 {
@@ -111,8 +115,8 @@ macro_rules! precision_tests {
                     }
                 }
                 let tiny = settings.residual.absolute / 1000.;
-                let bracket = lie_bracket(&op(Pauli::Sx).scaled(tiny), &op(Pauli::Sy)).unwrap();
-                assert_eq!(op(Pauli::Sz).hs_inner_product(&bracket).re, 2. * tiny);
+                let bracket = lie_bracket(&op(SpinOp::Sx).scaled(tiny), &op(SpinOp::Sy)).unwrap();
+                assert_eq!(op(SpinOp::Sz).hs_inner_product(&bracket).re, 2. * tiny);
                 assert_eq!(
                     f.bracket_coefficients(0, 1, &settings)
                         .unwrap()
@@ -124,6 +128,29 @@ macro_rules! precision_tests {
                 assert!(std::ptr::eq(killing.family(), &f));
                 assert_eq!(killing.options(), &settings);
                 real_matrices_close(killing.values(), &(Array2::<R>::eye(3) * -8.));
+            }
+
+            #[test]
+            fn physical_spin_and_identity_have_the_expected_gram_and_killing_forms() {
+                let family = OperatorFamily::new(
+                    [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz, SpinOp::I].map(Op::primitive),
+                )
+                .unwrap();
+                let gram = family.gram(&options()).unwrap();
+                let spin_norm = C::new(0.25, 0.);
+                let diagonal = array![spin_norm, spin_norm, spin_norm, C::new(1., 0.)];
+                matrices_close(gram.values(), &Array2::from_diag(&diagonal));
+
+                let constants = gram.factorize().unwrap().structure_constants().unwrap();
+                for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+                    close(constants.values()[(k, i, j)], 1.);
+                    close(constants.values()[(k, j, i)], -1.);
+                }
+                let killing = constants.adjoint().killing_form().unwrap();
+                real_matrices_close(
+                    killing.values(),
+                    &Array2::from_diag(&array![-2., -2., -2., 0.]),
+                );
             }
 
             #[test]
@@ -193,7 +220,7 @@ macro_rules! precision_tests {
 
             #[test]
             fn nonclosed_projections_are_reported_and_never_structure_constants() {
-                let f = OperatorFamily::new([op(Pauli::Sx), op(Pauli::Sz)]).unwrap();
+                let f = OperatorFamily::new([op(SpinOp::Sx), op(SpinOp::Sz)]).unwrap();
                 let settings = options();
                 let factor = f.gram(&settings).unwrap().factorize().unwrap();
                 let projection = f.bracket_projection(0, 1, &settings).unwrap();
@@ -245,7 +272,7 @@ macro_rules! precision_tests {
 
             #[test]
             fn abelian_family_has_zero_brackets_and_killing() {
-                let f = OperatorFamily::new([Op::identity(), op(Pauli::Sz)]).unwrap();
+                let f = OperatorFamily::new([Op::identity(), op(SpinOp::Sz)]).unwrap();
                 let constants = f.structure_constants(&options()).unwrap();
                 assert!(constants.values().iter().all(|&x| x == 0.));
                 assert!(
@@ -333,7 +360,7 @@ macro_rules! precision_tests {
                     Err(LieError::Numerical(NumericalError::SingularBasis { .. }))
                 ));
                 assert!(dependent.family().orthonormalize(&settings).is_err());
-                let invalid = OperatorFamily::new([op(Pauli::Sp)]).unwrap();
+                let invalid = OperatorFamily::new([op(SpinOp::Sp)]).unwrap();
                 assert!(matches!(
                     invalid.closure(&settings),
                     Err(LieError::NonHermitianElement { .. })
@@ -365,7 +392,7 @@ macro_rules! precision_tests {
                     f.orthonormalize(&strict_gram),
                     Err(LieError::Numerical(NumericalError::SingularBasis { .. }))
                 ));
-                let nonfinite = OperatorFamily::new([op(Pauli::Sx).scaled(R::INFINITY)]).unwrap();
+                let nonfinite = OperatorFamily::new([op(SpinOp::Sx).scaled(R::INFINITY)]).unwrap();
                 assert!(nonfinite.structure_constants(&settings).is_err());
             }
 
@@ -386,8 +413,8 @@ macro_rules! precision_tests {
                         .closure()
                         .passed()
                 );
-                let left = op(Pauli::Sx).at(&a).unwrap().bind(&a).unwrap();
-                let right = op(Pauli::Sy).at(&b).unwrap().bind(&b).unwrap();
+                let left = op(SpinOp::Sx).at(&a).unwrap().bind(&a).unwrap();
+                let right = op(SpinOp::Sy).at(&b).unwrap().bind(&b).unwrap();
                 assert!(lie_bracket(&left, &right).is_err());
             }
 
