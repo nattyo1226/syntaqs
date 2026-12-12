@@ -397,8 +397,10 @@ fn action_uses_no_product_shares_spectators_and_preserves_original_inputs() {
         panic!("tensor");
     };
     assert!(before.as_slice()[1].shares_node_with(&after.as_slice()[1]));
-    assert!(!state.expression.pending_action && action.expression.pending_action);
-    assert!(!result.expression.pending_action);
+    let StateNode::Act(pending) = action.expression.node() else {
+        panic!("delayed action")
+    };
+    assert!(pending.state.shares_node_with(&state.expression));
     assert!(
         result
             .evaluate()
@@ -406,6 +408,7 @@ fn action_uses_no_product_shares_spectators_and_preserves_original_inputs() {
             .expression
             .shares_node_with(&result.expression)
     );
+    assert_eq!(counts.acts.get(), 1);
     let identity = O::identity();
     assert!(
         state
@@ -1065,4 +1068,50 @@ fn fallible_sums_retain_order_duplicates_and_explicit_zero_scaling() {
     };
     assert_eq!(parts.len(), 3);
     assert!(matches!(parts.as_slice()[1].node(), OpNode::Scale(_)));
+}
+
+#[test]
+fn binding_checks_shared_nodes_once_per_ambient_space() {
+    use core::cmp::Ordering;
+
+    struct Counted<'a>(u8, &'a Cell<usize>);
+    impl PartialEq for Counted<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.cmp(other) == Ordering::Equal
+        }
+    }
+    impl Eq for Counted<'_> {}
+    impl PartialOrd for Counted<'_> {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for Counted<'_> {
+        fn cmp(&self, other: &Self) -> Ordering {
+            self.1.set(self.1.get() + 1);
+            self.0.cmp(&other.0)
+        }
+    }
+
+    let comparisons = Cell::new(0);
+    let a = HilbertSpace::factor(Counted(0, &comparisons));
+    let b = HilbertSpace::factor(Counted(1, &comparisons));
+    let space = a.tensor(&b).unwrap();
+    let local = LocalOperator::<_, f64>::primitive(Op);
+    let mut sum = (local.at(&a).unwrap() + local.at(&b).unwrap()).unwrap();
+    comparisons.set(0);
+    sum.bind(&space).unwrap();
+    let baseline = comparisons.get();
+    for _ in 0..16 {
+        sum = (&sum + &sum).unwrap();
+    }
+    comparisons.set(0);
+    let bound = sum.bind(&space).unwrap();
+    assert_eq!(comparisons.get(), baseline);
+    let flat = Operator::sum((0..16).flat_map(|_| [local.at(&a).unwrap(), local.at(&b).unwrap()]))
+        .unwrap();
+    comparisons.set(0);
+    flat.bind(&space).unwrap();
+    assert_eq!(comparisons.get(), 16 * baseline);
+    assert!(matches!(bound.scaled(0.).bind(&a), Err(E::MissingIndex)));
 }

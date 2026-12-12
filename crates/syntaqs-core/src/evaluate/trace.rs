@@ -1,44 +1,24 @@
 //! Ordinary traces and Hilbert–Schmidt contractions.
 
-use super::operator::EvaluatedOperator;
+use super::{local::OperatorEvaluator, operator::EvaluatedOperator};
 use crate::{
     Adjoint, Conjugate, Divide, ExpressionError, HilbertSpace, Identity, LocalOperator, Operator,
     Product, Trace,
-    coefficient::{add, multiply, zero},
-    expression::traversal::{LinearTerms, operator_view},
+    coefficient::{accumulate::Accumulate, add, multiply, zero},
 };
-use core::ops::{Mul, Neg};
+use core::ops::Neg;
 use num_traits::{One, Zero};
 
 impl<O, C> LocalOperator<O, C> {
     /// Computes the ordinary, unnormalized local trace without a chosen basis.
     pub fn trace(&self) -> C
     where
-        C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
-        O: Product<C, Term = O> + Adjoint<C, Term = O> + Trace<C>,
+        C: Clone + Zero + One + Conjugate<Output = C>,
+        O: PartialEq + Product<C, Term = O> + Adjoint<C, Term = O> + Trace<C>,
     {
-        self.trace_with(|value| value)
-    }
-
-    // Normalize primitive traces before multiplying stored coefficients or
-    // adding terms, so a representable normalized trace need not pass through
-    // an overflowing unnormalized intermediate.
-    fn trace_with(&self, primitive_trace: impl Fn(C) -> C) -> C
-    where
-        C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
-        O: Product<C, Term = O> + Adjoint<C, Term = O> + Trace<C>,
-    {
-        let evaluated = self.evaluate();
         let mut result = zero();
-        for (coefficient, primitive) in LinearTerms::new(&evaluated, operator_view) {
-            if coefficient.as_ref().is_some_and(Zero::is_zero) {
-                continue;
-            }
-            let value = primitive.trace();
-            if value.is_zero() {
-                continue;
-            }
-            let mut value = primitive_trace(value);
+        for (coefficient, primitive) in self.evaluated_terms().values() {
+            let mut value = primitive.trace();
             if value.is_zero() {
                 continue;
             }
@@ -59,12 +39,38 @@ impl<O, C> LocalOperator<O, C> {
     /// must be nonzero and division by it must represent mathematical division.
     pub fn hs_inner_product(&self, rhs: &Self) -> C
     where
-        C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C> + Divide<Output = C>,
-        O: Identity,
-        O: Product<C, Term = O> + Adjoint<C, Term = O> + Trace<C>,
+        C: Clone + Zero + One + Conjugate<Output = C> + Divide<Output = C>,
+        O: Identity + PartialEq + Product<C, Term = O> + Adjoint<C, Term = O> + Trace<C>,
     {
         let dimension = O::identity().trace();
-        (self.adjoint() * rhs).trace_with(|value| value.divide(dimension.clone()))
+        let mut evaluator = OperatorEvaluator::new();
+        let left = evaluator.summands(self, true);
+        let right = evaluator.summands(rhs, false);
+        let mut result = C::zero();
+        for (a, x) in left.iter().flat_map(|sum| sum.terms().iter()) {
+            for (b, y) in right.iter().flat_map(|sum| sum.terms().iter()) {
+                for term in x.product(y) {
+                    if term.coefficient.is_zero() {
+                        continue;
+                    }
+                    let trace = term.operand.trace();
+                    if trace.is_zero() {
+                        continue;
+                    }
+                    let mut value = term.coefficient * trace.divide(dimension.clone());
+                    for c in [b, a].into_iter().flatten() {
+                        if value.is_zero() {
+                            break;
+                        }
+                        value = c.clone() * value;
+                    }
+                    if !value.is_zero() {
+                        result = result + value;
+                    }
+                }
+            }
+        }
+        result
     }
 }
 
@@ -72,7 +78,7 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     /// Computes the ordinary full trace using the existing binding.
     pub fn trace(&self) -> Result<C, ExpressionError>
     where
-        C: Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity
@@ -87,7 +93,7 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     /// On a graded space, any odd local factor annihilates its tensor term.
     pub fn trace_in(&self, ambient: &HilbertSpace<I>) -> Result<C, ExpressionError>
     where
-        C: Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity
@@ -107,13 +113,8 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     /// nonzero and support mathematical division.
     pub fn hs_inner_product(&self, rhs: &Self) -> Result<C, ExpressionError>
     where
-        C: Clone
-            + PartialEq
-            + Zero
-            + One
-            + Conjugate<Output = C>
-            + Neg<Output = C>
-            + Divide<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity
@@ -136,13 +137,8 @@ impl<I: Ord, O, C> Operator<I, O, C> {
         ambient: &HilbertSpace<I>,
     ) -> Result<C, ExpressionError>
     where
-        C: Clone
-            + PartialEq
-            + Zero
-            + One
-            + Conjugate<Output = C>
-            + Neg<Output = C>
-            + Divide<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity

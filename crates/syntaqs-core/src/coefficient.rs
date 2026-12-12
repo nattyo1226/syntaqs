@@ -4,6 +4,10 @@
 //! distributive, conjugation and real-embedding laws required by their algebra,
 //! up to the precision of the numeric representation. Storage has no such bound.
 
+pub mod accumulate;
+pub mod binary_scale;
+pub mod scaled;
+
 use core::ops::{Add, Div, Mul, Neg, Sub};
 use num_complex::Complex;
 use num_traits::{One, Zero};

@@ -1,14 +1,17 @@
 # Core expression evaluation: collection boundaries and sparse coordinates
 
-Status: Accepted  
-Reference measurements: 2026-11-16
+Status: Accepted
+Updated: 2026-12-12
+Reference measurements: 2026-11-16 and 2026-12-12
 
-Preserve local expression structure, collect matching state terms between
-actions, stop exact-zero contractions, and share spectator identity expansion
-within a coordinate query. These choices reduce avoidable work while retaining
-factored outputs; query preparation can still cost more on small workloads.
-The measurements below record both improvements and regressions under explicit
-conditions, without establishing general performance guarantees.
+Preserve local expression structure, collect matching state and local-operator
+terms incrementally, stop exact-zero contractions, retain reusable space
+lookup tables, extend intermediate contraction exponent range, and share
+spectator identity expansion within coordinate queries. These choices reduce
+avoidable work while retaining factored outputs; query preparation can still
+cost more on small workloads. The measurements below record both improvements
+and regressions under explicit conditions, without establishing general
+performance guarantees.
 
 ## Context
 
@@ -81,9 +84,9 @@ that hit the cap are rough measurements. Allocation requests and cumulative
 requested bytes came from a separate single operation, including reallocations
 and destruction-time allocations; these are not peak resident memory.
 
-The reference H is the open-chain spin-half Heisenberg model at coupling 1
+The reference `H` is the open-chain spin-1/2 Heisenberg model at coupling 1
 provided by the model API; the input is its alternating Neel product state.
-Operator coordinates use CartesianBasis and state coordinates use SzBasis.
+Operator coordinates use `CartesianBasis` and state coordinates use `SzBasis`.
 The placed Hadamard layer is a product of separately placed `(X_i + Z_i)` sums;
 the measured query expands `2^-n L†L`, whose only coordinate is identity.
 Rotations apply `R = cos(0.1) I - i sin(0.1) Y` repeatedly to Up. W is the normalized
@@ -140,7 +143,7 @@ and off-diagonal pairs visit min(i,j)+1. This remains cubic. End-to-end timing
 also includes operand collection and eagerly prepared tensor-group metadata.
 
 H64 coordinates reduced local basis calls from 12,096 to 379, including spectator
-identity calls from 11,718 to one. H-squared64 reduced total basis calls from
+identity calls from 11,718 to one. `H^2 64` reduced total basis calls from
 2,286,144 to 140,635 and identity calls from 2,146,260 to 751. Of the latter, 750
 come from explicit local products and one from spectators; all 17,395 output
 keys remain. Sharing spectators does not recognize or cache every explicit
@@ -150,22 +153,15 @@ still generate genuinely large outputs.
 In 32-factor product controls, zero at positions 0/16/31 reduced local state
 contractions to 1/17/32; corresponding HS contractions used 2/18/33 primitive
 traces, including the dimension trace. No-zero controls still visited all factors.
-The final 102-case rerun reproduced all work-count/output-size diagnostics of
-the coordinate implementation. Small allocation variations occurred in 22 cases,
-at most 20 requests and 9,488 cumulative bytes per query. Address-keyed memo
-BTreeMap layout is a plausible, unisolated explanation; no source optimization
-is attributed to the rerun. Further acceleration is tracked in
+The final 102-case rerun reproduced all work-count and output-size diagnostics of
+the coordinate implementation (minor allocation variations of at most 20 requests
+and 9,488 bytes occurred in 22 cases, likely from address-keyed `BTreeMap`
+layout). Further acceleration is tracked in
 [future work](../future-work.md#3-outstanding-verification-and-performance).
 
 ## Evidence and provenance
 
-The accepted implementation was checked locally with Rust 1.85.0 and stable
-1.99.1 using default/all/no-default workspace tests, all-feature builds,
-all-target no-default checks, Lie workflows, and downstream system-OpenBLAS
-linkage/provider isolation. Stable additionally covered separate Vec/ndarray/sprs
-backend tests, formatting, Clippy, and rustdoc with warnings denied. These are
-local host results, not GitHub-hosted Linux or dedicated no_std target results.
-Current commands and semantic/call-count regression ownership remain in
+Current commands and semantic/call-count regression ownership live in
 [verification](../design/verification.md). Baseline probe fixtures are covered
 by retained state-collection, operator-expansion, and combined pipeline tests;
 the temporary probe is not a maintained benchmark package.
@@ -186,9 +182,7 @@ git show aab754d8617246b0f7d5867aa87468f80d4cf821:docs/plans/core-evaluation-per
 Sibling records are `stage-0-baseline.txt`, `stage-1-results.txt` through
 `stage-4-results.txt`, and `stage-0-probe.lock`; the archived `probe/` contains
 workload definitions and reproduction instructions are in `stage-0-baseline.md`.
-The final rerun uses the same production/probe sources as the coordinate result.
-The completed plan, raw working logs, and generated probe artifacts are removed
-from the current tree rather than maintained as duplicate specifications.
+The final rerun uses the same production and probe sources as the coordinate result.
 
 ## Follow-up performance baseline
 
@@ -199,10 +193,10 @@ to decide which blocks to combine. The current behavior is described in the
 [Hilbert space](../design/hilbert-space.md), [composite expression](../design/composite-expression.md),
 and [basis](../design/basis.md) designs.
 
-The Stage 0 and final release sweeps on macOS with Rust 1.99.1 share 322 timing
-and allocation cases. Median thread CPU time per case decreased in 309 cases
-and increased in 13, with a median per-case speedup of 2.04×. The sweeps
-include result destruction and use `Complex<f64>`.
+The Stage 0 and final release sweeps with Rust 1.99.1 share 322 timing and
+allocation cases. Median thread CPU time per case decreased in 309 cases and
+increased in 13, with a median per-case speedup of 2.04x. The sweeps include
+result destruction and use `Complex<f64>`.
 
 | Workload | Stage 0 CPU time | Final CPU time |
 | --- | ---: | ---: |
@@ -236,3 +230,105 @@ memory, rechecks, and local verification.
 git show 63330701b472e5aff54236c0ec323506fcea7418:docs/plans/core-performance-baseline/measurements/initial-to-final/README.md
 git show 63330701b472e5aff54236c0ec323506fcea7418:docs/plans/core-performance-baseline/measurements/follow-up/final/README.md
 ```
+
+## Primitive ownership and evaluation reuse
+
+Collect matching local operator terms after each multiplication. For
+spin-1/2 `A = Sx + Sz`, the identity `A² = I/2` leaves at most two
+primitives at each step even though distributing the full product yields
+`2^N` contributions. In the original comparison, incremental collection
+reduced the allocation count for tracing a prebuilt 16-fold product
+from 982,912 to 90. This example depends on cancellation.
+
+Store shared primitives directly in [collected terms](../design/primitive-expression.md#31-collected-local-terms).
+Storing expression handles would allow an unevaluated operation in a
+primitive slot. The dedicated handles enforce that invariant and keep
+state collection independent of the operator type. Both alternatives
+use the same public bounds, including `O: PartialEq` and `C: One` for local
+operator reductions. A fresh syntax leaf now allocates its payload
+separately. Reconstruction can share that payload without cloning it.
+
+The matched spin-1/2 comparison used `Complex<f64>` and release builds
+of `a58777f` (expression handles) and `9f3b9fd` (primitive handles).
+The six-site case constructs an open Heisenberg chain with unit coupling
+and a Neel state, then checks the expectation of 1.25.
+
+| Query | Expression handles | Primitive handles | Allocation calls |
+| --- | ---: | ---: | ---: |
+| Construct Sx | 11.9 ns | 21.1 ns | 1 → 2 |
+| Evaluate A acting on Up | 507.1 ns | 633.7 ns | 22 → 24 |
+| Trace prebuilt A¹⁶ | 1,769.0 ns | 1,542.9 ns | 90 → 90 |
+| Construct chain and compute expectation | 17.92 µs | 17.56 µs | 596 → 638 |
+
+The stronger invariant and savings on repeated products justified the
+extra construction cost. The small chain difference does not establish
+a general speedup. Times include destruction and are medians of six
+process medians, each over nine calibrated batches. Counts include
+reallocations and were measured separately.
+
+### Range of composite contractions
+
+For a traceless 75-site Pauli string in `f32`, multiplying the 75 local
+overlap factors before applying the outer weights produced zero and a false positive for membership in
+the identity span. Changing a residual tolerance cannot restore a lost
+magnitude. Keep a separate binary exponent through the outer weights.
+[`BinaryScale` and `Accumulate`](../design/numerics.md#41-custom-coefficient-types)
+separate real scaling operations inherited by complex coefficients from
+the choice of accumulator. This extends the intermediate range without
+changing mantissa precision or requiring a new math backend. Arithmetic
+before contraction retains its [existing limits](../design/numerics.md#42-limits).
+
+### State sums and normalized expectations
+
+Use ordered child IDs to find candidate sums, then compare weights.
+Assigning query-wide IDs to each sum weight required a linear search
+through previous weights. With 4,096 binary product states weighted
+2 through 4,097, this change reduced coefficient comparisons from
+8,398,848 to 12,288. Checking the last mismatch first avoids repeatedly
+scanning common prefixes. The [remaining worst case](../future-work/evaluation-improvements.md#3-natural-state-collection-overhead)
+concerns many sums sharing the same structure.
+
+Share evaluation for one [normalized expectation](../design/normalization.md).
+For the six-site chain above with two pending Hamiltonian actions, sharing
+reduced the median query time from 298 to 238 µs and peak additional Rust
+allocation from 117,568 to 78,256 bytes. Explicitly materializing the state
+before two independent contractions used 58,760 bytes but took 262 µs.
+This comparison used `4c8d9b6` and `8166286`, with five process medians of
+five timed batches each.
+
+A pending action is visible in the syntax tree. Its absence cannot certify
+that a sum has been collected. Removing the redundant action flags reduced
+the measured size of `LocalState<u8,u8,f64>` from 16 to 8 bytes and
+`State<usize,u8,u8,f64>` from 32 to 24 bytes between `682dc8b` and
+`0da512a`. These sizes depend on the target and compiler.
+
+### Empty tensor subtrees
+
+Use the stored factor count for [dimension and traversal](../design/hilbert-space.md#9-public-apis).
+A tensor built by repeatedly pairing a unit with itself has no leaves
+but exponentially many paths. Skip descent when the tensor is visited.
+Filtering each child before pushing it roughly doubled traversal time
+for 5,000 flat factors. Checking tensors on visit restored the original
+cost. With one spin-1/2 factor between two depth-21 shared units,
+enumerating the two basis states fell from 11.21 ms to 0.20 µs
+(`8166286` to `682dc8b`). Geometry still sees every direct child.
+
+## Measurement provenance
+
+The December 2026 comparisons used Rust 1.99.1 in release mode. The
+original reports, local operator probe and CSV samples are preserved in
+Git revision `0da512a73e754f3e6837c7b4f601a450988f6d43`. The historical
+probe can measure the checkout in the current working directory. Run
+from its repository root with the same toolchain and dependency lock
+for each comparison.
+
+```sh
+probe=$(mktemp -d)
+git archive 0da512a73e754f3e6837c7b4f601a450988f6d43:docs/plans/code-structure/perf-02 | tar -xf - -C "$probe"
+sh "$probe/run.sh" local
+sh "$probe/run.sh" workflows
+```
+
+The extracted directory also contains the historical results. The
+[regression checks](../design/verification.md#22-evaluation-and-resource-regressions)
+use operation counts and invariants so they remain useful across targets.

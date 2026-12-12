@@ -267,11 +267,9 @@ macro_rules! precision_tests {
             fn spin_workflow_agrees_with_pauli_matrices() {
                 use syntaqs_spin_half::operator::SpinHalfOperator as P;
                 type Op = LocalOperator<P, C>;
-                let x = Op::primitive(P::Sx);
-                let y = Op::primitive(P::Sy);
+                let [x, y, z] = [P::Sx, P::Sy, P::Sz].map(|axis| Op::primitive(axis).scaled(2.));
                 let target = &x + &y;
-                let family =
-                    OperatorFamily::new([x, y, Op::primitive(P::Sz), Op::identity()]).unwrap();
+                let family = OperatorFamily::new([x, y, z, Op::identity()]).unwrap();
                 workflow(&family, &target, 1.);
                 dense_reference(&family, 2, &matrices(2));
             }
@@ -311,10 +309,12 @@ macro_rules! precision_tests {
                     (HilbertSpace::tensor_all(sites.clone()).unwrap(), false),
                     (HilbertSpace::tensor_all_g(sites.clone()).unwrap(), true),
                 ] {
-                    let actual = left
-                        .try_collect_commutator_in(&right, &space)
-                        .unwrap()
-                        .expect("overlapping sparse blocks");
+                    assert!(
+                        left.try_collect_commutator_in(&right, &space)
+                            .unwrap()
+                            .is_some()
+                    );
+                    let actual = left.commutator_in(&right, &space).unwrap();
                     let expected = left
                         .commutator(&right)
                         .unwrap()
@@ -356,9 +356,28 @@ macro_rules! precision_tests {
                             .is_none()
                     );
                 }
+                let a = at(F::Mx, 0);
+                let b = at(F::My, 0);
+                assert!(a.try_collect_commutator_in(&b, &space).unwrap().is_none());
+                let rebound = a
+                    .bind(&sites[0])
+                    .unwrap()
+                    .commutator_in(&b, &space)
+                    .unwrap();
+                assert!(rebound.space().unwrap().is_compatible_with(&space));
+                for (x, y) in [(&a, &b), (&b, &a)] {
+                    let actual = x.commutator_in(y, &space).unwrap();
+                    assert!(actual.space().unwrap().is_compatible_with(&space));
+                    let expected = x.commutator(y).unwrap();
+                    let delta = (&actual - &expected).unwrap();
+                    assert_eq!(
+                        delta.hs_inner_product_in(&delta, &space).unwrap(),
+                        C::new(0., 0.)
+                    );
+                }
                 let missing = Op::primitive(F::Mz).at(&HilbertSpace::factor(3)).unwrap();
                 assert!(matches!(
-                    left.try_collect_commutator_in(&missing, &space),
+                    left.commutator_in(&missing, &space),
                     Err(syntaqs_core::expression::error::ExpressionError::MissingIndex)
                 ));
             }
@@ -456,9 +475,8 @@ macro_rules! precision_tests {
                 type Local = LocalOperator<P, C>;
                 let factors: Vec<_> = (0..80u8).map(|i| HilbertSpace::factor(Factor(i))).collect();
                 let space = HilbertSpace::tensor_all(factors.iter().cloned()).unwrap();
-                let x = Local::primitive(P::Sx).at(&factors[0]).unwrap();
-                let y = Local::primitive(P::Sy).at(&factors[0]).unwrap();
-                let z = Local::primitive(P::Sz).at(&factors[0]).unwrap();
+                let [x, y, z] = [P::Sx, P::Sy, P::Sz]
+                    .map(|axis| Local::primitive(axis).scaled(2.).at(&factors[0]).unwrap());
                 let target = (&x + &y).unwrap();
                 let family =
                     OperatorFamily::new_in([x, y, z, Operator::identity()], &space).unwrap();

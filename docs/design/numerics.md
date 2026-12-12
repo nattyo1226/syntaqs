@@ -1,6 +1,6 @@
 # Coefficient types and numeric conventions
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 The coefficient type C determines precision, arithmetic, and special-value
 behavior. Each operation requests the capabilities it uses. Exact zero controls
@@ -18,7 +18,9 @@ Expressions store the whole coefficient C. Standard examples are `Complex<f32>` 
 | `Conjugate` | Conjugation from a shared reference, used by inner products and adjoints. |
 | `RealPart` | Extracting the real part of a self-inner-product for squared norms. |
 | `ImaginaryUnit` | The imaginary unit required by particular local rules. |
-| `Divide` | Mathematical coefficient division for normalized expectations and HS inner products. |
+| `Divide` | Mathematical coefficient division for normalized expectations and Hilbert–Schmidt (HS) inner products. |
+| [`Accumulate`](../../crates/syntaqs-core/src/coefficient/accumulate.rs) | Select the internal scalar for composite operator traces and normalized HS contractions. |
+| [`BinaryScale`](../../crates/syntaqs-core/src/coefficient/binary_scale.rs) | Supply binary exponent and shift operations for the default accumulator. |
 | `From<R>` / `Into<C>` | Real embedding and input conversion to the selected coefficient type. |
 
 Storage, sharing, and delayed construction without coefficient arithmetic require neither numeric operations nor Clone on coefficients or primitives. Coefficients are commutative scalars whose capabilities obey the unit, distributive, conjugation, and real-embedding laws. There is no mandatory trait combining all capabilities or numeric provider.
@@ -66,4 +68,70 @@ Tests state their `atol` and `rtol`. Comparison and rank tolerances depend on pr
 
 Evaluation, expansion, and coordinates remove zero coefficients only via exact `Zero::is_zero()`, retaining small nonzero coefficients. Local coefficient generation follows [local primitive contracts](local-structure.md#3-consistency-of-mathematical-capabilities).
 
-Mathematical cancellation in general expressions, basis round trips, and associativity need not yield exact floating-point zero. Compare matrices, actions, and coordinates with tolerances rather than requiring identical sparse term counts. A nonzero cancellation residual need not produce ZeroNorm during normalization and may be amplified. Verify product chains, basis round trips, cancellation between large and small coefficients, and preservation of tiny nonzero values; check analytically zero local rules for exact emptiness.
+Mathematical cancellation in general expressions, basis round trips, and
+associativity need not yield exact floating-point zero. Matrices, actions, and
+coordinates are compared with tolerances rather than requiring identical sparse
+term counts. A nonzero cancellation residual need not produce `ZeroNorm` during
+normalization and may be amplified. Verification covers product chains, basis
+round trips, cancellation between large and small coefficients, preservation of
+tiny nonzero values, and exact emptiness for analytically zero local rules.
+
+## 4. Composite contraction arithmetic
+
+Composite operator traces and normalized HS inner products use `C::Accumulator`
+internally and return `C`. This includes prepared overlaps used by Lie analysis.
+For `f32`, `f64`, and their complex counterparts,
+[`Scaled<C>`](../../crates/syntaqs-core/src/coefficient/scaled.rs) represents
+a value as `m × 2^e` with mantissa type `C` and a separate signed 64-bit
+exponent. A finite nonzero real mantissa has absolute value in `[1/2, 1)`. A
+complex mantissa uses the larger absolute component for this condition, with one
+exponent shared by both components. Zero and nonfinite inputs retain exponent
+zero. A zero component does not affect the other component's exponent.
+
+Multiplication and division combine exponents and renormalize the result.
+Addition aligns the smaller operand to the larger exponent. Conjugation
+preserves the exponent. The floating-point implementation uses binary
+fields and power-of-two shifts, including a final rounding step for subnormal
+outputs. It requires no additional math backend.
+
+For example, the normalized squared HS norm of `2^75 × ∏ Sx_j` on 75
+spin-1/2 factors is one. A native `f32` product of the 75 local overlaps
+would round to zero before the two outer weights enter the calculation.
+The accumulator keeps that product nonzero until both weights are applied.
+
+### 4.1. Custom coefficient types
+
+The public traits live in `syntaqs_core::coefficient::accumulate` and
+`syntaqs_core::coefficient::binary_scale`. Choose one of these routes.
+
+- For an existing real type `R`, implement `BinaryScale::binary_exponent` and
+  `scale_pow2`. Return `BinaryExponent::Zero`, `Finite(e)`, or `Unscaled`
+  for zero, a finite nonzero value, or a special value respectively.
+  `scale_pow2(k)` scales by `2^k` and must support negative shifts.
+  `Complex<R>` receives both operations automatically. The usual arithmetic
+  capabilities of `R` and the coefficient still apply.
+- For a real type that already manages its range, an empty
+  `impl BinaryScale for MyReal {}` explicitly disables rescaling for both
+  real and complex values. The wrapper then carries exponent zero.
+  Signed integer components already use this mode.
+- For a local coefficient type with its own accumulator, implement
+  `Accumulate` directly with conversions in both directions. Its associated
+  type can be `Self`. The blanket implementation for `BinaryScale` types
+  precludes a second implementation on the same type.
+
+The accumulator supports cloning, zero, one, negation, and conjugation.
+Normalized HS also needs `PartialEq` and `Divide` on the accumulator.
+Ordinary trace needs no division. See the [custom real examples](../../crates/syntaqs-core/tests/scaled_coefficients.rs)
+and [direct accumulator example](../../crates/syntaqs-core/tests/coefficient_contracts.rs).
+
+### 4.2. Limits
+
+Scaling extends the intermediate exponent range while retaining the original
+mantissa precision. The exponent saturates at the limits of `i64`.
+Widely separated addends or complex components may lose
+small contributions. Final conversion may still underflow or overflow.
+Earlier expression evaluation, coefficient collection, primitive rules,
+local-only queries, and state contractions retain their own arithmetic.
+Scaling cannot recover information already lost in those operations.
+See [scalar contractions](composite-expression.md#115-incremental-scalar-contractions)
+and [regression cases](../../tests/tests/scaled_contractions.rs).

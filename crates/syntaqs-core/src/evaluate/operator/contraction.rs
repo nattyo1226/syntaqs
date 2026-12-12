@@ -1,13 +1,14 @@
 //! Scalar contractions of evaluated intrinsic operator blocks.
 
-use alloc::{borrow::Cow, collections::BTreeMap, vec::Vec};
+use alloc::{collections::BTreeMap, vec::Vec};
 use core::{cell::OnceCell, ops::Neg};
 use num_traits::{One, Zero};
 
-use super::{Block, EvaluatedOperator, Factored, OperatorTerm, primitive_value};
+use super::{Block, EvaluatedOperator, Factored, OperatorTerm};
 use crate::{
     Adjoint, Conjugate, Divide, ExpressionError, HilbertSpace, HomogeneousParity, Identity,
-    Operator, Product, Trace, evaluate::add_pair, expression::composite::OpExpr,
+    Operator, Product, Trace, coefficient::accumulate::Accumulate, evaluate::add_pair,
+    expression::composite::OpExpr,
 };
 
 // A block's support belongs to one component. Overlap on either side joins
@@ -142,7 +143,7 @@ where
         + Product<C, Term = O>
         + Adjoint<C, Term = O>
         + Trace<C>,
-    C: Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+    C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
 {
     pub(crate) fn full_trace(&self, factor_count: usize) -> C {
         if self.product.coefficient.is_zero() {
@@ -151,7 +152,7 @@ where
         let identity = OnceCell::new();
         let dimension = || {
             identity
-                .get_or_init(|| primitive_value(self.identity()).trace())
+                .get_or_init(|| self.identity().trace().into_accumulator())
                 .clone()
         };
         let mut local_traces = Vec::new();
@@ -159,10 +160,10 @@ where
         let mut blocks: Vec<_> = self.product.blocks.iter().collect();
         blocks.sort_unstable_by_key(|block| block.support[0]);
         let mut spectators = factor_count;
-        let mut value = C::one();
+        let mut value = C::Accumulator::one();
         for block in blocks {
             spectators -= block.support.len();
-            let mut sum = C::zero();
+            let mut sum = C::Accumulator::zero();
             for term in &block.terms {
                 // A local odd factor has zero trace even after multiplication
                 // by any parity operators from factors to its right.
@@ -170,11 +171,11 @@ where
                     continue;
                 }
                 let mut factors = term.factors.iter().copied().peekable();
-                let mut product = C::one();
+                let mut product = C::Accumulator::one();
                 for &position in &block.support {
                     let local = match factors.next_if(|&(p, _)| p == position) {
                         Some((_, id)) => local_traces[id]
-                            .get_or_insert_with(|| primitive_value(self.primitive(id)).trace())
+                            .get_or_insert_with(|| self.primitive(id).trace().into_accumulator())
                             .clone(),
                         None => dimension(),
                     };
@@ -188,24 +189,24 @@ where
                     }
                 }
                 if !product.is_zero() {
-                    sum = sum + term.coefficient.clone() * product;
+                    sum = sum + term.coefficient.clone().into_accumulator() * product;
                 }
             }
             if sum.is_zero() {
-                return sum;
+                return C::from_accumulator(sum);
             }
             value = value * sum;
             if value.is_zero() {
-                return value;
+                return C::from_accumulator(value);
             }
         }
         for _ in 0..spectators {
             value = value * dimension();
             if value.is_zero() {
-                return value;
+                return C::from_accumulator(value);
             }
         }
-        self.product.coefficient.clone() * value
+        C::from_accumulator(self.product.coefficient.clone().into_accumulator() * value)
     }
 
     fn is_odd(&self, primitive: Option<usize>) -> bool {
@@ -221,13 +222,8 @@ where
         + Product<C, Term = O>
         + Adjoint<C, Term = O>
         + Trace<C>,
-    C: Clone
-        + PartialEq
-        + Zero
-        + One
-        + Conjugate<Output = C>
-        + Neg<Output = C>
-        + Divide<Output = C>,
+    C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+    C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
 {
     pub(crate) fn hs_inner_product<I: Ord>(
         lhs: &OpExpr<I, O, C>,
@@ -250,34 +246,29 @@ where
             aligned_groups(&left.blocks, &right.blocks, factor_count, self.graded);
         let mut contraction = HilbertSchmidt {
             operator: self,
-            dimension: primitive_value(self.identity()).trace(),
+            dimension: self.identity().trace().into_accumulator(),
             overlaps: BTreeMap::new(),
         };
-        let mut value = C::one();
+        let mut value = C::Accumulator::one();
         for group in groups.into_values() {
-            let lhs = self.group_terms(&group.left);
-            let rhs = self.group_terms(&group.right);
-            let part = contraction.sum(&lhs, &rhs);
+            let part = contraction.group(&group);
             if part.is_zero() {
-                return part;
+                return C::from_accumulator(part);
             }
             value = value * part;
             if value.is_zero() {
-                return value;
+                return C::from_accumulator(value);
             }
         }
         if negative {
             value = -value;
         }
-        scale_overlap(value, &left.coefficient, &right.coefficient)
-    }
-
-    fn group_terms<'a>(&'a self, blocks: &[&'a Block<C>]) -> Cow<'a, [OperatorTerm<C>]> {
-        if let [block] = blocks {
-            Cow::Borrowed(&block.terms)
-        } else {
-            Cow::Owned(self.product_terms(C::one(), blocks).collect())
-        }
+        C::from_accumulator(scale_overlap(
+            value,
+            &left.coefficient,
+            &right.coefficient,
+            C::into_accumulator,
+        ))
     }
 }
 
@@ -290,19 +281,16 @@ where
         + Product<C, Term = O>
         + Adjoint<C, Term = O>
         + Trace<C>,
-    C: Clone
-        + PartialEq
-        + Zero
-        + One
-        + Conjugate<Output = C>
-        + Neg<Output = C>
-        + Divide<Output = C>,
+    C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+    C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
 {
     /// Prepares the left operands of repeated normalized HS contractions.
     ///
     /// The returned operation validates and evaluates each right operand once
     /// and returns the overlaps in the original left-operand order. The
-    /// explicit ambient space overrides existing bindings.
+    /// explicit ambient space overrides existing bindings. The returned
+    /// closure retains the prepared basis for its lifetime. Each successful
+    /// call yields exactly one value per left operand, including duplicates.
     #[doc(hidden)]
     pub fn prepare_hs_against_in<'a>(
         left: &'a [Self],
@@ -332,24 +320,24 @@ where
 
 // Conjugate the outer left scalar only after the right scalar has been
 // applied to the normalized overlap.
-fn scale_overlap<C>(value: C, left: &C, right: &C) -> C
+fn scale_overlap<A, W: Clone>(value: A, left: &W, right: &W, convert: impl Fn(W) -> A) -> A
 where
-    C: Clone + Zero + Conjugate<Output = C> + core::ops::Mul<Output = C>,
+    A: Zero + One + Conjugate<Output = A>,
 {
-    let value = value * right.clone();
+    let value = value * convert(right.clone());
     if value.is_zero() {
         value
     } else {
-        left.conjugate() * value
+        convert(left.clone()).conjugate() * value
     }
 }
 
 type PrimitivePair = (Option<usize>, Option<usize>);
 
-struct HilbertSchmidt<'a, O, C> {
+struct HilbertSchmidt<'a, O, C: Accumulate> {
     operator: &'a EvaluatedOperator<O, C>,
-    dimension: C,
-    overlaps: BTreeMap<PrimitivePair, C>,
+    dimension: C::Accumulator,
+    overlaps: BTreeMap<PrimitivePair, C::Accumulator>,
 }
 
 impl<O, C> HilbertSchmidt<'_, O, C>
@@ -360,38 +348,68 @@ where
         + Product<C, Term = O>
         + Adjoint<C, Term = O>
         + Trace<C>,
-    C: Clone
-        + PartialEq
-        + Zero
-        + One
-        + Conjugate<Output = C>
-        + Neg<Output = C>
-        + Divide<Output = C>,
+    C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+    C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
 {
-    fn sum(&mut self, lhs: &[OperatorTerm<C>], rhs: &[OperatorTerm<C>]) -> C {
+    fn group(&mut self, group: &Group<'_, C>) -> C::Accumulator {
+        // Borrow existing single blocks. Only combined blocks require new
+        // terms, whose weights must enter the accumulator before multiplication.
+        let identity = || OperatorTerm {
+            coefficient: C::one(),
+            factors: Vec::new(),
+        };
+        match (group.left.as_slice(), group.right.as_slice()) {
+            ([left], [right]) => return self.sum(&left.terms, &right.terms, C::into_accumulator),
+            ([left], []) => return self.sum(&left.terms, &[identity()], C::into_accumulator),
+            ([], [right]) => return self.sum(&[identity()], &right.terms, C::into_accumulator),
+            _ => {}
+        }
+        let expand = |blocks: &[&Block<C>]| {
+            self.operator
+                .product_terms(C::Accumulator::one(), blocks, C::into_accumulator)
+                .collect::<Vec<_>>()
+        };
+        self.sum(
+            &expand(&group.left),
+            &expand(&group.right),
+            core::convert::identity,
+        )
+    }
+
+    fn sum<W: Clone + PartialEq>(
+        &mut self,
+        lhs: &[OperatorTerm<W>],
+        rhs: &[OperatorTerm<W>],
+        convert: impl Fn(W) -> C::Accumulator,
+    ) -> C::Accumulator {
         let matching = lhs.len() > 1 && self.operator.same_terms(lhs, rhs);
-        let mut sum = C::zero();
+        let mut sum = C::Accumulator::zero();
         for (row, left) in lhs.iter().enumerate() {
             let start = if matching { row } else { 0 };
             for (offset, right) in rhs[start..].iter().enumerate() {
-                let value = self.term_pair(left, right);
+                let value = self.term_pair(left, right, &convert);
                 sum = add_pair(sum, value, matching && offset != 0);
             }
         }
         sum
     }
 
-    fn term_pair(&mut self, lhs: &OperatorTerm<C>, rhs: &OperatorTerm<C>) -> C {
+    fn term_pair<W: Clone>(
+        &mut self,
+        lhs: &OperatorTerm<W>,
+        rhs: &OperatorTerm<W>,
+        convert: impl Fn(W) -> C::Accumulator,
+    ) -> C::Accumulator {
         let mut left = lhs.factors.iter().copied().peekable();
         let mut right = rhs.factors.iter().copied().peekable();
-        let mut value = C::one();
+        let mut value = C::Accumulator::one();
         while left.peek().is_some() || right.peek().is_some() {
             let a = left.peek().map_or(usize::MAX, |&(position, _)| position);
             let b = right.peek().map_or(usize::MAX, |&(position, _)| position);
             let x = (a <= b).then(|| left.next().unwrap().1);
             let y = (b <= a).then(|| right.next().unwrap().1);
             if self.operator.graded && self.operator.is_odd(x) != self.operator.is_odd(y) {
-                return C::zero();
+                return C::Accumulator::zero();
             }
             let overlap = self.overlap(x, y);
             if overlap.is_zero() {
@@ -402,20 +420,20 @@ where
                 return value;
             }
         }
-        scale_overlap(value, &lhs.coefficient, &rhs.coefficient)
+        scale_overlap(value, &lhs.coefficient, &rhs.coefficient, convert)
     }
 
-    fn overlap(&mut self, left: Option<usize>, right: Option<usize>) -> C {
+    fn overlap(&mut self, left: Option<usize>, right: Option<usize>) -> C::Accumulator {
         let operator = self.operator;
         let d = &self.dimension;
         self.overlaps
             .entry((left, right))
             .or_insert_with(|| {
-                let primitive = |id| primitive_value(operator.primitive(id));
+                let primitive = |id| operator.primitive(id).as_ref();
                 let lhs = left.map(primitive);
                 let rhs = right.map(primitive);
                 let trace = |p: &O| {
-                    let value = p.trace();
+                    let value = p.trace().into_accumulator();
                     if value.is_zero() {
                         value
                     } else {
@@ -423,11 +441,11 @@ where
                     }
                 };
                 match (lhs, rhs) {
-                    (None, None) => C::one(),
+                    (None, None) => C::Accumulator::one(),
                     (Some(left), None) => trace(left).conjugate(),
                     (None, Some(right)) => trace(right),
                     (Some(left), Some(right)) => {
-                        let mut sum = C::zero();
+                        let mut sum = C::Accumulator::zero();
                         for adjoint in left.adjoint() {
                             if adjoint.coefficient.is_zero() {
                                 continue;
@@ -439,8 +457,8 @@ where
                                 let value = trace(&product.operand);
                                 if !value.is_zero() {
                                     sum = sum
-                                        + adjoint.coefficient.clone()
-                                            * (product.coefficient * value);
+                                        + adjoint.coefficient.clone().into_accumulator()
+                                            * (product.coefficient.into_accumulator() * value);
                                 }
                             }
                         }

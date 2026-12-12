@@ -28,24 +28,29 @@ pub struct SzBasis;
 
 /// The operator basis in the order `I, Sx, Sy, Sz`.
 ///
-/// Its spin elements are Pauli matrices, orthonormal under `Tr(A†B)/2`.
+/// The elements are orthogonal under `Tr(A†B)/2`, with squared norm 1 for
+/// `I` and 1/4 for each physical spin component.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CartesianBasis;
 
 /// The operator basis in the order `I, Sp, Sm, Sz`.
+///
+/// The elements are orthogonal under `Tr(A†B)/2`, with squared norms
+/// 1, 1/2, 1/2, and 1/4, respectively.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LadderBasis;
 
+impl SzBasis {
+    const MEMBERS: [SpinHalfState; 2] = [SpinHalfState::Up, SpinHalfState::Down];
+}
+
 impl BasisElements<SpinHalfState> for SzBasis {
     fn index(&self, primitive: &SpinHalfState) -> Option<usize> {
-        Some(match primitive {
-            SpinHalfState::Up => 0,
-            SpinHalfState::Down => 1,
-        })
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<SpinHalfState> {
-        [SpinHalfState::Up, SpinHalfState::Down].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -55,73 +60,75 @@ impl<C: One> Basis<SpinHalfState, C> for SzBasis {
     }
 }
 
+impl CartesianBasis {
+    const MEMBERS: [SpinHalfOperator; 4] = {
+        use SpinHalfOperator::*;
+        [I, Sx, Sy, Sz]
+    };
+}
+
 impl BasisElements<SpinHalfOperator> for CartesianBasis {
     fn index(&self, primitive: &SpinHalfOperator) -> Option<usize> {
-        use SpinHalfOperator::*;
-        match primitive {
-            I => Some(0),
-            Sx => Some(1),
-            Sy => Some(2),
-            Sz => Some(3),
-            Sp | Sm => None,
-        }
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<SpinHalfOperator> {
-        use SpinHalfOperator::*;
-        [I, Sx, Sy, Sz].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
-impl<C: One + Add<Output = C> + Div<Output = C> + Neg<Output = C> + ImaginaryUnit>
-    Basis<SpinHalfOperator, C> for CartesianBasis
-{
+impl<C: One + Neg<Output = C> + ImaginaryUnit> Basis<SpinHalfOperator, C> for CartesianBasis {
     fn expand_indices(&self, primitive: &SpinHalfOperator) -> LinearCombination<usize, C> {
         use SpinHalfOperator::*;
+        let slot = |member| self.index(&member).expect("basis member");
         match primitive {
             Sp => {
-                LinearCombination::term(half(), 1) + LinearCombination::term(imaginary(half()), 2)
+                LinearCombination::primitive(slot(Sx))
+                    + LinearCombination::term(C::imaginary_unit(), slot(Sy))
             }
             Sm => {
-                LinearCombination::term(half(), 1)
-                    + LinearCombination::term(imaginary(-half::<C>()), 2)
+                LinearCombination::primitive(slot(Sx))
+                    + LinearCombination::term(-C::imaginary_unit(), slot(Sy))
             }
-            _ => LinearCombination::primitive(self.index(primitive).expect("basis primitive")),
+            _ => LinearCombination::primitive(slot(*primitive)),
         }
     }
+}
+
+impl LadderBasis {
+    const MEMBERS: [SpinHalfOperator; 4] = {
+        use SpinHalfOperator::*;
+        [I, Sp, Sm, Sz]
+    };
 }
 
 impl BasisElements<SpinHalfOperator> for LadderBasis {
     fn index(&self, primitive: &SpinHalfOperator) -> Option<usize> {
-        use SpinHalfOperator::*;
-        match primitive {
-            I => Some(0),
-            Sp => Some(1),
-            Sm => Some(2),
-            Sz => Some(3),
-            Sx | Sy => None,
-        }
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<SpinHalfOperator> {
-        use SpinHalfOperator::*;
-        [I, Sp, Sm, Sz].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
 impl<C> Basis<SpinHalfOperator, C> for LadderBasis
 where
-    C: One + Neg<Output = C> + ImaginaryUnit,
+    C: One + Add<Output = C> + Div<Output = C> + Neg<Output = C> + ImaginaryUnit,
 {
     fn expand_indices(&self, primitive: &SpinHalfOperator) -> LinearCombination<usize, C> {
         use SpinHalfOperator::*;
+        let slot = |member| self.index(&member).expect("basis member");
         match primitive {
-            Sx => LinearCombination::primitive(1) + LinearCombination::primitive(2),
-            Sy => {
-                LinearCombination::term(imaginary(-C::one()), 1)
-                    + LinearCombination::term(imaginary(C::one()), 2)
+            Sx => {
+                LinearCombination::term(half(), slot(Sp))
+                    + LinearCombination::term(half(), slot(Sm))
             }
-            _ => LinearCombination::primitive(self.index(primitive).expect("basis primitive")),
+            Sy => {
+                LinearCombination::term(imaginary(-half::<C>()), slot(Sp))
+                    + LinearCombination::term(imaginary(half::<C>()), slot(Sm))
+            }
+            _ => LinearCombination::primitive(slot(*primitive)),
         }
     }
 }

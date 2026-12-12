@@ -6,21 +6,20 @@ full matrices, and choose a basis when you need numerical output.
 
 ## Quick start
 
-Use Rust 1.85 or newer. Create a project beside the `syntaqs` checkout by
-running these commands from its parent directory.
+Use Rust 1.85 or newer. Create a new Cargo project:
 
 ```sh
 cargo new --edition 2024 two-spins
 cd two-spins
 ```
 
-Add these entries to the `[dependencies]` section of `Cargo.toml` to use the
-local checkout. For installation from the `v0.6.0` Git tag, see the
+Add these entries to the `[dependencies]` section of `Cargo.toml`. For
+version-tagged releases, optional crates, and features, see the
 [installation guide](docs/installation.md).
 
 ```toml
-syntaqs-core = { path = "../syntaqs/crates/syntaqs-core" }
-syntaqs-spin-half = { path = "../syntaqs/crates/syntaqs-spin-half" }
+syntaqs-core = { git = "https://github.com/nattyo1226/syntaqs" }
+syntaqs-spin-half = { git = "https://github.com/nattyo1226/syntaqs" }
 
 num-complex = "0.4.6"
 ```
@@ -48,8 +47,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Run `cargo run` to print `Expectation: -1`. Here `Sz` is Pauli Z, so the
-product has expectation −1 in `|up,down>`.
+Run `cargo run` to print `Expectation: -0.25`. In `|up,down>`, the two `Sz`
+eigenvalues are +1/2 and −1/2. For Pauli Z, use `2 Sz` on each factor.
+See [converting spin coefficients](docs/design/local-structure.md#10-converting-spin-coefficients)
+for converting handwritten expressions or saved coordinates from a unit-norm
+convention.
 
 ## Crates
 

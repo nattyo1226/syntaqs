@@ -4,22 +4,22 @@ use num_complex::Complex;
 use syntaqs_core::{
     expression::composite::Operator, expression::local::LocalOperator, space::HilbertSpace,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
 macro_rules! precision_tests {
     ($module:ident,$real:ty) => {
         mod $module {
             use super::*;
             type R = $real;
-            type E = Operator<u8, Pauli, Complex<R>>;
+            type E = Operator<u8, SpinOp, Complex<R>>;
             fn family() -> OperatorFamily<E> {
                 let a = HilbertSpace::factor(0u8);
                 let b = HilbertSpace::factor(1u8);
                 let space = HilbertSpace::tensor_all([a.clone(), b.clone()]).unwrap();
                 OperatorFamily::new_in(
                     [a, b].iter().flat_map(|factor| {
-                        [Pauli::Sx, Pauli::Sy, Pauli::Sz]
-                            .map(|p| LocalOperator::primitive(p).at(factor).unwrap())
+                        [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
+                            .map(|p| LocalOperator::primitive(p).scaled(2.).at(factor).unwrap())
                     }),
                     &space,
                 )
@@ -132,3 +132,28 @@ macro_rules! precision_tests {
 }
 precision_tests!(single, f32);
 precision_tests!(double, f64);
+
+#[test]
+fn fixed_center_failure_does_not_draw_a_sample() {
+    type Local = LocalOperator<SpinOp, Complex<f64>>;
+    let options = NumericalOptions::<f64>::default();
+    // The small imaginary part passes the absolute input tolerance. Unit
+    // normalization amplifies it beyond the same bound in the fixed center.
+    let scalar = Local::identity().scaled(Complex::new(1e-4, 1e-13));
+    let family = OperatorFamily::new(
+        [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
+            .map(|op| Local::primitive(op).scaled(2.))
+            .into_iter()
+            .chain([scalar]),
+    )
+    .unwrap();
+    let adjoint = family.structure_constants(&options).unwrap().adjoint();
+    assert!(matches!(
+        adjoint.center(),
+        Err(LieError::NonHermitianElement { .. })
+    ));
+    let result = decompose_with_sampler(&adjoint, &DecompositionOptions::default(), |_, _| {
+        panic!("resampling cannot change the center")
+    });
+    assert!(matches!(result, Err(LieError::NonHermitianElement { .. })));
+}

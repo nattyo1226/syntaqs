@@ -7,7 +7,10 @@ use alloc::{
 use core::ops::Neg;
 use num_traits::{One, Zero};
 
-use super::{Expansion, accumulate, local::local_operator};
+use super::{
+    Expansion, accumulate,
+    local::{indexed_terms, local_expansion},
+};
 use crate::{
     Adjoint, Basis, BasisError, Conjugate, HilbertSpace, HomogeneousParity, Identity, Operator,
     Product,
@@ -119,6 +122,11 @@ where
     O: PartialEq + HomogeneousParity + Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
     B: Basis<O, C>,
 {
+    let expand = |p: &O, dimension| {
+        local_expansion(core::iter::once((None, p)), |p| {
+            indexed_terms(p, basis, dimension)
+        })
+    };
     let evaluated = EvaluatedOperator::new(&op.expression, ambient);
     let mut result = Expansion::new();
     let mut identity: Option<Choices<C>> = None;
@@ -137,13 +145,10 @@ where
         // factors. The right boundary accounts for the last spectator range.
         for (position, id) in positions.chain(core::iter::once((factor_count, None))) {
             if position > next_position && identity.is_none() {
-                let choices: Choices<C> = local_operator(
-                    evaluated.identity(),
-                    basis,
-                    dimension.expect("identity factor"),
-                )?
-                .into_iter()
-                .collect();
+                let choices: Choices<C> =
+                    expand(evaluated.identity(), dimension.expect("identity factor"))?
+                        .into_iter()
+                        .collect();
                 if let Operands::One((digit, _)) = &choices {
                     key.fill(*digit);
                 }
@@ -153,13 +158,9 @@ where
             let choices = match cache.entry(id) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => entry.insert(
-                    local_operator(
-                        evaluated.primitive(id),
-                        basis,
-                        dimension.expect("operator factor"),
-                    )?
-                    .into_iter()
-                    .collect(),
+                    expand(evaluated.primitive(id), dimension.expect("operator factor"))?
+                        .into_iter()
+                        .collect(),
                 ),
             };
             empty |= choices.is_empty();

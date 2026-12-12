@@ -7,7 +7,7 @@ use syntaqs_core::{
     expression::local::LocalOperator, expression::parts::linear_combination::LinearCombination,
     space::HilbertSpace, space::TensorKind,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 use syntaqs_tests::graded::{self as reference, Op, Real, c, close};
 
 // No Clone, Dimension, Basis, or state action implementation.
@@ -131,11 +131,11 @@ fn exact_collection_f64() {
 
 #[test]
 fn collection_omits_unit_scales_and_retains_scalar_terms() {
-    type Local = LocalOperator<Pauli, Complex<f64>>;
+    type Local = LocalOperator<SpinOp, Complex<f64>>;
     let a = HilbertSpace::factor("a");
     let b = HilbertSpace::factor("b");
     let space = a.tensor(&b).unwrap();
-    let x = Local::primitive(Pauli::Sx);
+    let x = Local::primitive(SpinOp::Sx);
     let identity = Local::identity();
     let x_a = x.at(&a).unwrap();
     let with_spectator = (&x_a * identity.at(&b).unwrap()).unwrap();
@@ -154,12 +154,16 @@ fn collection_omits_unit_scales_and_retains_scalar_terms() {
     assert_eq!(placed_sum.trace().unwrap(), c(4., 0.));
 
     let near_one = Complex::new(1.0 + f64::EPSILON, 0.0);
+    let expected_hs = near_one * 0.25;
     let local = x.scaled(near_one).collect_terms_compact();
     assert_eq!(local.to_string(), format!("({near_one}) * Sx"));
-    assert_eq!(x.hs_inner_product(&local), near_one);
+    assert_eq!(x.hs_inner_product(&local), expected_hs);
     let placed = x_a.scaled(near_one).collect_terms_in(&space).unwrap();
     assert_eq!(placed.to_string(), format!("(({near_one}) * Sx)[a]"));
-    assert_eq!(x_a.hs_inner_product_in(&placed, &space).unwrap(), near_one);
+    assert_eq!(
+        x_a.hs_inner_product_in(&placed, &space).unwrap(),
+        expected_hs
+    );
 }
 
 #[test]

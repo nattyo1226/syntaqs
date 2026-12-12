@@ -1,12 +1,14 @@
 # Expression-based Lie analysis and application-owned native linkage
 
 Status: Accepted
+Updated: 2026-12-12
 
 Keep Lie analysis in a separate crate that reuses core operator expressions and
-normalized HS contractions. Retain results with their source family, validate
-complete center/simple-ideal splitting, and let applications select native
-BLAS/LAPACK providers. The decisions below explain these boundaries and their
-consequences.
+normalized Hilbert–Schmidt (HS) contractions. Retain results with their source
+family, validate complete center/simple-ideal splitting and reconstructed
+expressions, emit direct matrix units for exact-zero commutants, and let
+applications select native BLAS/LAPACK providers. The decisions below explain
+these boundaries and their consequences.
 
 ## Context
 
@@ -23,11 +25,11 @@ Lie analysis needs selected families of operator expressions.
 Keep Lie analysis in `syntaqs-lie`, reusing core expressions and contractions.
 Use `OperatorFamily` for ordered candidates and retain coefficient results with
 their source family and context. This preserves core's dependency direction and
-no_std boundary without a second evaluator or a production dependency on concrete
+`no_std` boundary without a second evaluator or a production dependency on concrete
 algebras. General map-representation abstractions remain a separate
 [proposal](../future-work/representation-matrix.md).
 
-Fix the domain to the real span of Hermitian operators, preserve f32/f64, and use
+Fix the domain to the real span of Hermitian operators, preserve `f32`/`f64`, and use
 the normalized HS metric and residual norm. Use the ordinary `-i(AB-BA)` bracket
 on both ordinary and graded spaces and the classical Killing form
 `Tr(ad_i ad_j)`, without normalization or conjugation. These are intentional
@@ -61,11 +63,43 @@ matrix as an intermediate while preserving the SVD problem. Dense SVD remains
 the main cost for the larger commutant and decomposition cases.
 
 On 2026-11-21, the `f64` comparison against the v6 merge `c26ea49` used
-an Apple M4 and single-threaded OpenBLAS 0.3.33. The median closure speedup
-across 15 primary workloads was 4.42×. The 16-site Heisenberg closure fell
+single-threaded OpenBLAS 0.3.33. The median closure speedup
+across 15 primary workloads was 4.42x. The 16-site Heisenberg closure fell
 from 64.00 ms to 2.94 ms, and `fermion-4` decomposition peak RSS fell from
 279.77 MiB to 147.89 MiB. The benchmark sources, reproduction instructions,
 and raw samples are retained in Git revision `76e6224c599bafc186fc5d51035b5882f629e993`.
+
+## Validation and reuse in expression coordinates
+
+An admissible input Gram spectrum does not guarantee accurate reconstructed
+expressions. For spin-1/2 `Z = 2 Sz`, the `f64` family `[Z, Z + 1e-4 I]`
+passed the input rank cutoff in a reference run. The reconstructed
+orthonormality defect was `3.58e-9` against a `2.41e-12` bound. Checking the
+returned expressions costs a second Gram evaluation, but avoids accepting
+a result that fails its own validation. Keep the original tolerances and
+report the failure. During decomposition a new draw can change the ideals
+but cannot repair the fixed center. This distinction determines the
+[retry policy](../design/lie.md#7-complete-center-and-simple-ideal-decomposition).
+
+Use one input spectrum for rank and basis transformation and reserve LU
+for projection solves. Prepare HS operands by column, computing both
+triangles so asymmetry remains observable. This trades memory for fewer
+repeated evaluations. For 24 distinct placed `2 Sz` generators, Gram time
+fell from 288.1 to 81.2 µs while peak additional Rust allocation rose
+from 11,160 to 18,576 bytes.
+
+For the same abelian input, constructing the full commutant from prepared
+adjoints used 2,718,720 peak bytes instead of 69,078,528. Direct matrix
+units avoid the `n⁵` constraint array while retaining the `n⁴` output.
+Only exact zeros justify skipping residual computation. A numerical
+rank of zero can still leave a nonzero residual.
+
+These measurements compared `38dfe29` and `4c8d9b6` in release mode
+with `f64`, Rust 1.99.1, and single-threaded OpenBLAS. Each time is the
+median of three process medians with seven batches per process. Peak
+bytes include the result and exclude native allocations. For the archived
+probe and reproduction commands, see
+[measurement provenance](core-evaluation-performance.md#measurement-provenance).
 
 ## Consequences and references
 

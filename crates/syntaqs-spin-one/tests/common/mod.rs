@@ -9,7 +9,13 @@ use syntaqs_core::{
 };
 use syntaqs_spin_one::{operator::SpinOneOperator as O, state::SpinOneState as S};
 
-pub trait Real: Float + FromPrimitive + ToPrimitive + core::fmt::Debug {
+pub trait Real:
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Float
+    + FromPrimitive
+    + ToPrimitive
+    + core::fmt::Debug
+{
     const ATOL: f64;
     const RTOL: f64;
 }
@@ -135,7 +141,7 @@ pub fn kron(a: &[Complex<f64>], b: &[Complex<f64>]) -> Matrix {
 
 // Spins are written directly, independently of the implementation. Quadrupoles
 // are defined from these matrices, not from production match arms or helpers.
-pub fn physical_matrix(op: O) -> Matrix {
+pub fn matrix(op: O) -> Matrix {
     let z = Complex::new(0., 0.);
     let one = Complex::new(1., 0.);
     let h = Complex::new(1. / 2_f64.sqrt(), 0.);
@@ -164,7 +170,10 @@ pub fn physical_matrix(op: O) -> Matrix {
         O::Sp => plus,
         O::Sm => minus,
         O::Dxy => add(&product(&x, &x), &scale(&product(&y, &y), (-1.).into())),
-        O::Q0 => vec![one, z, z, z, (-2.).into(), z, z, z, one],
+        O::Q0 => scale(
+            &[one, z, z, z, (-2.).into(), z, z, z, one],
+            (1. / 3_f64.sqrt()).into(),
+        ),
         O::Qxy => anti(&x, &y),
         O::Qyz => anti(&y, &sz),
         O::Qzx => anti(&sz, &x),
@@ -175,15 +184,6 @@ pub fn physical_matrix(op: O) -> Matrix {
     }
 }
 
-pub fn matrix(op: O) -> Matrix {
-    let physical = physical_matrix(op);
-    let factor = match op {
-        O::I => 1.0,
-        O::Q0 => 1.0 / 2_f64.sqrt(),
-        _ => (3.0_f64 / 2.0).sqrt(),
-    };
-    scale(&physical, factor.into())
-}
 pub fn state_index(s: S) -> usize {
     match s {
         S::Plus => 0,

@@ -1,6 +1,6 @@
 //! Placed states and operators on ordinary and graded tensor spaces.
 
-use alloc::{sync::Arc, vec::Vec};
+use alloc::{collections::BTreeSet, sync::Arc, vec::Vec};
 
 use super::parts::{AdjointExpr, Operands, ScaleExpr};
 use crate::{ExpressionError, HilbertSpace, Identity, LocalOperator, LocalState};
@@ -74,7 +74,6 @@ pub struct Operator<I, O, C> {
 #[derive(Debug)]
 pub(crate) struct StateExpr<I, S, O, C> {
     root: Option<Arc<StateNode<I, S, O, C>>>,
-    pub(crate) pending_action: bool,
 }
 #[derive(Debug)]
 pub(crate) struct OpExpr<I, O, C> {
@@ -111,7 +110,6 @@ impl<I, S, O, C> Clone for StateExpr<I, S, O, C> {
     fn clone(&self) -> Self {
         Self {
             root: self.root.clone(),
-            pending_action: self.pending_action,
         }
     }
 }
@@ -141,16 +139,8 @@ impl<I, O, C> Clone for Operator<I, O, C> {
 
 impl<I, S, O, C> StateExpr<I, S, O, C> {
     pub(crate) fn new(node: StateNode<I, S, O, C>) -> Self {
-        let pending_action = match &node {
-            StateNode::Local(local, _) => local.has_pending_action(),
-            StateNode::Unit => false,
-            StateNode::Scale(s) => s.operand.pending_action,
-            StateNode::Sum(s) | StateNode::Tensor(s) => s.iter().any(|c| c.pending_action),
-            StateNode::Act(_) => true,
-        };
         Self {
             root: Some(Arc::new(node)),
-            pending_action,
         }
     }
     pub(crate) fn node(&self) -> &StateNode<I, S, O, C> {
@@ -563,8 +553,15 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     }
     pub(crate) fn validate(&self, space: &HilbertSpace<I>) -> Result<(), ExpressionError> {
         let mut pending = alloc::vec![&self.expression];
+        // Only nodes with multiple incoming handles can be reached twice.
+        // The borrowed expression keeps their addresses live for this space check.
+        let mut visited = BTreeSet::new();
         while let Some(op) = pending.pop() {
-            match op.node() {
+            let root = op.root.as_ref().expect("live operator syntax");
+            if Arc::strong_count(root) > 1 && !visited.insert(Arc::as_ptr(root)) {
+                continue;
+            }
+            match root.as_ref() {
                 OpNode::Local(_, factor) => {
                     let index = factor.factor_index().expect("placed factor");
                     if space.factor_position(index).is_none() {

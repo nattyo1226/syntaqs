@@ -207,7 +207,7 @@ impl<I: Ord, S, O, C> State<I, S, O, C> {
         O: Adjoint<C, Term = O> + crate::HomogeneousParity + crate::ParityOperator,
         B: Basis<S, C>,
     {
-        let count = self.space.indices().count();
+        let count = self.space.factor_count();
         let dimension = local_size::<S>(count)?;
         let terms = state_expansion(self, basis, dimension)?;
         Ok(Coordinates {

@@ -10,9 +10,6 @@ geometries and relations use the same interfaces; the
 
 Follow the [tagged installation guide](../../docs/installation.md) and use
 release-matched documentation. The example below uses current-checkout paths.
-See the [API overview](src/lib.rs), [geometry contracts](../../docs/design/geometry.md),
-and [model construction](../../docs/design/models.md).
-
 
 ## Enumerating chain edges
 
@@ -48,7 +45,12 @@ within each site. `MappedGroup` retains the original relation group;
 
 The caller owns identifiers, spaces, and data. `Chain` stores site count and
 boundary conditions; model helpers in the concrete algebra crates turn selected
-groups into expressions. Geometry uses `no_std + alloc` and depends on core for
-Hilbert-space connections.
+groups into expressions.
 
 ## Integration and references
+
+`syntaqs-geometry` uses `no_std + alloc` and depends on
+[syntaqs-core](../syntaqs-core/README.md) for Hilbert-space connections.
+
+See the [API overview](src/lib.rs), [geometry contracts](../../docs/design/geometry.md),
+and [model construction](../../docs/design/models.md).

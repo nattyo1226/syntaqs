@@ -6,9 +6,10 @@ selects the primitive and coefficient types for core expressions.
 
 Use the [tagged installation guide](../../docs/installation.md) and read the
 chosen tag's documentation. The paths below describe the current checkout.
-Core supplies expression storage, graded evaluation, spaces, and coordinates;
-geometry supplies the chain relations used by models. This crate uses
-`no_std + alloc`, with numeric requirements requested per operation.
+[syntaqs-core](../syntaqs-core/README.md) supplies expression storage, graded
+evaluation, spaces, and coordinates; [syntaqs-geometry](../syntaqs-geometry/README.md)
+supplies the chain relations used by models. This crate uses `no_std + alloc`,
+with numeric requirements requested per operation.
 
 ## Creating one particle
 
@@ -36,19 +37,24 @@ shows the full many-body construction.
 
 ## Operators, bases, and Hubbard models
 
-Primitives live under `state` and `operator`. For annihilation operator `a`, the
-Majoranas are `Mx = a + a†` and `My = (a - a†)/i`. The even bilinear
-`Mz = I - 2n` is the parity operator; Mx and My are odd. The other operator
-primitives are I, Annihilate, Create, and Number.
+For annihilation operator `a`, the Majoranas are `Mx = a + a†` and
+`My = (a - a†)/i`. The even bilinear `Mz = I - 2n` is the parity operator; `Mx`
+and `My` are odd. Local primitives carry neither mode indices nor Jordan–Wigner
+strings.
 
-`basis` provides state `OccupationBasis` in Empty/Occupied order and operator
-`LadderBasis` and `MajoranaBasis`. Majorana-basis elements are orthonormal under
-`Tr(A†B)/2`. Local primitives carry neither mode indices nor Jordan–Wigner strings.
+| Module | Provides |
+| --- | --- |
+| `state` | `FermionState::{Empty, Occupied}` |
+| `operator` | `FermionOperator::{I, Annihilate, Create, Number, Mx, My, Mz}` and local rules |
+| `basis` | State `OccupationBasis` in `Empty`/`Occupied` order; operator `LadderBasis` and `MajoranaBasis` |
+| `models` | `FermionModels` for standard and symmetric Hubbard chains |
 
-`models::FermionModels` uses caller-supplied sites with two graded leaves in
-`(up, down)` order. Standard Hubbard has interaction `U n_up n_down`; symmetric
-Hubbard uses `U (n_up - I/2)(n_down - I/2)`, retaining its constant shift. The
-prelude provides the system alias, primitives, and model helper.
+`MajoranaBasis` elements are orthonormal under `Tr(A†B)/2`. `FermionModels`
+uses caller-supplied sites with two graded leaves in `(up, down)` order.
+Standard Hubbard combines nearest-neighbor hopping `-t` with interaction
+`U n_up n_down`; symmetric Hubbard uses `U (n_up - I/2)(n_down - I/2)`,
+retaining its constant shift. The prelude provides the system alias, primitives,
+and model helper.
 
 ## Integration and references
 

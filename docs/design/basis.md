@@ -1,6 +1,6 @@
 # Basis expansion, coordinates, and enumeration
 
-Updated: 2026-11-20
+Updated: 2026-12-12
 
 ## 1. Scope and contract
 
@@ -14,6 +14,9 @@ Core owns basis capabilities, whole-expression expansion, composite bases, and c
 A basis value such as `CartesianBasis` has one member order for each primitive
 type it supports. Calls such as `SzBasis.element(0)` need only `BasisElements`
 in scope. Each expansion implementation supplies the numeric bounds it needs.
+Each built-in spin and fermion basis defines its order in a single member
+array. Element lookup and reverse lookup use that array. Expansion rules
+refer to basis members by name when selecting their coordinates.
 
 | Processing | State primitive `S` | Operator primitive `O` |
 | --- | --- | --- |
@@ -23,10 +26,15 @@ in scope. Each expansion implementation supplies the numeric bounds it needs.
 Local basis elements are a linearly independent, complete subset of the corresponding primitives, not arbitrary expressions. Orthonormality is not required, and the full primitive set may be dependent.
 
 Users determine the local algebra, its definition parameters, and whether the
-target is a state or operator. The primitive type parameter establishes which
-members the basis uses. [Local algebra](local-structure.md).
+target is a state or operator; the primitive type parameter establishes which
+members the basis uses (see [local algebra](local-structure.md)).
 
-Composite bases currently apply one local basis to all factors of the same S/O types, without per-factor basis/parameter choices. This is an API/storage scope decision rather than a mathematical consequence of homogeneous primitive types. A custom algebra's basis can be used in a separate homogeneous system.
+Composite bases apply one local basis to all factors of the same `S`/`O` types,
+without per-factor basis choices (see
+[local algebra and basis extensions](../future-work.md#21-local-algebra-and-basis-extensions)).
+This is an API and storage scope decision rather than a mathematical consequence
+of homogeneous primitive types. A custom algebra's basis can be used in a
+separate homogeneous system.
 
 ## 2. Element access and expansion
 
@@ -94,9 +102,18 @@ without requiring an optimal expression normal form or a prior call to expand.
 The API does not require separate single-component access or unaggregated
 contribution enumeration. Section 7 defines the result interfaces and numbering.
 
-Inner products, Gram matrices, and dual bases may implement expansion, but are not mandatory Basis capabilities. Direct rules suffice even for non-orthonormal bases, without a shared generic Gram solver or extra numeric dependency. Operator inner products use [dimension-normalized HS](primitive-expression.md#41-dimension-normalized-hilbertschmidt-inner-products), `Tr(A†B)/D`, where D is the action-space dimension.
+Inner products, Gram matrices, and dual bases may implement expansion, but are
+not mandatory `Basis` capabilities. Direct rules suffice even for
+non-orthonormal bases, without a shared generic Gram solver or extra numeric
+dependency. Operator inner products use the
+[dimension-normalized Hilbert–Schmidt (HS) inner product](primitive-expression.md#41-dimension-normalized-hilbertschmidt-inner-products),
+`Tr(A†B)/D`, where `D` is the action-space dimension.
 
-For a complete Hermitian basis with `Tr(B_mu B_nu)=D delta_mu,nu`, coefficients are `a_mu=Tr(B_mu A)/D`. Tensor products of normalized orthonormal local operator bases stay orthonormal under total-dimension-normalized HS. Verify graded orthogonality also using ordinary action matrices with parity strings.
+For a complete Hermitian basis with `Tr(B_mu B_nu) = D δ_{mu,nu}`, coefficients
+are `a_mu = Tr(B_mu A)/D`. Tensor products of normalized orthonormal local
+operator bases stay orthonormal under total-dimension-normalized HS.
+Verification checks graded orthogonality against ordinary action matrices with
+parity strings as well.
 
 Ordinary evaluation/coordinates do not approximately discard components. Explicit pruning remains [future expression work](../future-work.md#22-expression-and-space-operations).
 
@@ -109,18 +126,27 @@ Distribution, local multiplication, and coefficient handling are internal expans
 
 Apply one local basis uniformly in Hilbert-space factor order, using state bases for states and operator bases for operators. Core derives the composite basis from the local basis and space; callers construct no separate object. Custom multi-factor or entangled bases are outside this contract, without limiting representable objects because each local basis is complete.
 
-Use mixed-radix order with the rightmost factor varying fastest. For local indices s_i and sizes d_i, flatten as follows; current uniform basis arguments use the same basis/dimension throughout.
+Composite bases use mixed-radix order with the rightmost factor varying
+fastest. For local indices `s_i` and local dimensions `d_i` (all equal when
+every factor shares the same local basis), flat indices are defined as:
 
 ```math
 \operatorname{index}(s_0,\ldots,s_{N-1})
 =\sum_{i=0}^{N-1}s_i\prod_{j=i+1}^{N-1}d_j.
 ```
 
-Two spin-1/2 SzBasis factors enumerate `|up,up>`, `|up,down>`, `|down,up>`, `|down,down>` at indices 0,1,2,3, shared by dense/sparse output.
+Two spin-1/2 `SzBasis` factors enumerate `|up,up>`, `|up,down>`, `|down,up>`,
+`|down,down>` at indices 0, 1, 2, 3, shared by dense and sparse output.
 
-Sizes multiply. Grouping changes parentheses only, not coordinates for equal factors/bases/order. The empty tensor basis is `{1}` and a singleton uses its local basis.
+Sizes multiply. Grouping changes parentheses only, not coordinates for equal
+factors, bases, and order. The empty tensor basis is `{1}` and a singleton uses
+its local basis.
 
-Graded operator bases follow [composite composition](composite-expression.md). Operator tensor notation expresses mathematical rules, not another constructor/node. Do not materialize all elements; process needed elements/components only. Choosing bases does not change factor order or compatibility.
+Graded operator bases follow [composite composition](composite-expression.md).
+Operator tensor notation expresses mathematical rules, not another constructor
+or node. Operations process only the needed elements and components rather than
+materializing all elements. Choosing bases does not change factor order or
+compatibility.
 
 ### 5.2. Expansion returns ordinary expression trees
 
@@ -136,7 +162,8 @@ Numerical vectors/matrices require a definite basis/order for interpretation, di
 
 ## 6. CartesianBasis example and verification
 
-Spin-half CartesianBasis implements Basis for operators in order `{I,Sx,Sy,Sz}` under [local conventions](local-structure.md#6-spin-12-conventions).
+Spin-1/2 `CartesianBasis` implements `Basis` for operators in order
+`{I, Sx, Sy, Sz}` under [local conventions](local-structure.md#6-spin-12-conventions):
 
 | Primitive | Expansion | Index |
 | --- | --- | --- |
@@ -144,15 +171,19 @@ Spin-half CartesianBasis implements Basis for operators in order `{I,Sx,Sy,Sz}` 
 | `Sx` | `Sx` | `1` |
 | `Sy` | `Sy` | `2` |
 | `Sz` | `Sz` | `3` |
-| `Sp` | `(Sx + i Sy)/2` | None |
+| `Sp` | `Sx + i Sy` | `None` |
 
-Enumeration is I,Sx,Sy,Sz. State dimension d=2 gives operator size d²=4. Verify enumeration/index/expansion consistency and equal coordinates for Sp and its Cartesian expression.
+State dimension `d = 2` gives operator basis size `d² = 4`. Expanding `Sp + Sm`
+in `CartesianBasis` collects coefficients to give `2 Sx`; expanding `Sx Sx`
+evaluates the local product to give `I/4`. Re-expansion without basis metadata
+is illustrated by expanding `Sx` into `(Sp + Sm)/2` in `LadderBasis`
+(`{I, Sp, Sm, Sz}`) and recovering `Sx` in `CartesianBasis`.
 
-Verify that SzBasis returns state combinations, CartesianBasis/LadderBasis operator combinations, and map/common constructors accept them into local syntax. LadderBasis enumerates `{I,Sp,Sm,Sz}`. Check member-only outputs and rules/order at both precisions, plus custom local algebras and non-orthonormal bases.
-
-Whole-expression examples are `Sp+Sm` expanding to Sx and `Sx Sx` to I: the first aggregates coefficients, the second evaluates local multiplication. Verify unchanged inputs, retained space, and basis-independent ordinary evaluation.
-
-Expanded syntax works without metadata: expand Sx into Sp+Sm, then back into CartesianBasis for Sx coordinates. Composite tests cover grouping-independent elements/coordinates, rightmost-fastest order, and empty/singleton cases.
+Verification covers enumeration/index/expansion consistency, equal coordinates
+for equivalent primitive expressions, member-only outputs across `SzBasis`,
+`CartesianBasis`, and `LadderBasis` at both precisions, custom local algebras
+and non-orthonormal bases, unchanged inputs and retained spaces, grouping-independent
+composite coordinates, rightmost-fastest order, and empty/singleton spaces.
 
 ## 7. Public APIs
 
@@ -172,9 +203,10 @@ All return `Result<_,BasisError>`, applying the same local basis to all factors 
 State evaluation collects natural-state terms using PartialEq before basis
 expansion, without primitive Product. Local state queries require coefficient
 One. Composite state queries additionally require `I: Ord` and coefficient
-`PartialEq`. Operator expansion requires Identity/Product/Adjoint. Coefficients
-need operation-specific Clone/Zero/multiplication/conjugation, and composite unit
-coefficients use One. Shared processing needs neither Float nor division, though
+`PartialEq`. Local and composite operator queries collect matching primitives before
+applying basis rules. They require `O: PartialEq + Identity`, Product and Adjoint.
+Coefficient capabilities include Clone, Zero, One, multiplication and conjugation.
+Only surviving terms invoke expansion rules. Shared processing needs neither Float nor division, though
 concrete rules and bases may. Ordinary action, inner product, and trace operate
 independently of a basis.
 
@@ -190,11 +222,12 @@ for the surviving terms.
 
 Coordinates does not retain a primitive type parameter. If B implements Basis for multiple primitives, callers determine interpretation from the source type/context; expression export has that information.
 
-- basis(), space(), factor_count(), and dim_local() expose basis/space/order interpretation.
-- entries() returns unique `(&[usize],&C)` in basis order, one local basis digit per ordered factor. Local expressions have one digit; zero-factor spaces an empty sequence.
-- flat_entries() yields `Result<(usize,&C),DimensionOverflow>` using rightmost-fastest mixed radix and per-entry overflow checks. The empty index is zero.
-- dim() checks total coordinate dimension. Retaining/enumerating entries or expanding does not need that dimension to fit; small flat indices can remain available despite global overflow.
-- len()/is_empty() describe stored entries; into_entries() moves digit sequences and coefficients out in basis order.
+- `basis()`, `space()`, `factor_count()`, and `dim_local()` expose basis, space, and order interpretation.
+- `entries()` returns unique `(&[usize], &C)` in basis order, one local basis digit per ordered factor. Local expressions have one digit; zero-factor spaces have an empty sequence.
+- `flat_entries()` yields `Result<(usize, &C), DimensionOverflow>` using rightmost-fastest mixed radix and per-entry overflow checks. The empty index is zero.
+- `into_flat_entries()` moves each coefficient without a `Clone` bound and yields `Result<(usize, C), DimensionOverflow>`. Both flat iterators report the exact remaining length and use the same checked calculation.
+- `dim()` checks total coordinate dimension. Retaining or enumerating entries or expanding does not require that dimension to fit; small flat indices remain available despite global overflow.
+- `len()` and `is_empty()` describe stored entries; `into_entries()` moves digit sequences and coefficients out in basis order.
 
 For `2(Up⊗Down)+3(Up⊗Down)−(Down⊗Up)`, SzBasis coordinates are 5 at `[0,1]` and −1 at `[1,0]`, with flat indices 1 and 2.
 
@@ -237,9 +270,9 @@ Every complete contribution enters one final sparse accumulator. Full-length
 keys and genuinely large basis output retain their storage and enumeration
 costs.
 
-For each surviving term, validate the specified factors and the first needed
-spectator identity in ambient order. An empty basis conversion at one factor
-still leaves the other conversions subject to validation.
+For each surviving term, the generator validates the specified factors and the
+first needed spectator identity in ambient order. An empty basis conversion at
+one factor still leaves the other conversions subject to validation.
 
 Operator coordinates are operator-basis coefficients, distinct from action matrices. [Export](export.md) stores coordinates numerically and generates action-matrix columns by applying operators to state-basis inputs.
 
@@ -275,13 +308,27 @@ enumeration also check the retrieved element against `index()` when they
 materialize it.
 
 `BasisElements`, `Basis`, `BasisError`, and `Coordinates` are defined in
-`syntaqs_core::basis`. The core prelude exports both traits.
-[Custom basis implementation](../../crates/syntaqs-core/tests/basis.rs),
-[basis expansion example](../../examples/src/bin/basis_expansion.rs),
-[verification](#6-cartesianbasis-example-and-verification).
+`syntaqs_core::basis`, and the core prelude exports both traits. See the
+[custom basis tests](../../crates/syntaqs-core/tests/basis.rs),
+[basis expansion example](../../examples/src/bin/basis_expansion.rs), and
+[CartesianBasis example and verification](#6-cartesianbasis-example-and-verification).
 
 ## 8. Graded bases
 
-Tensor state bases add no sign and preserve space kind in enumeration/expansion/coordinates. Operator bases are factor-ordered placement products. expand/coordinates and explicit-space variants use intrinsic sorted terms, not ordinary matrices containing parity strings. Reconstruct placements bound to the original space, preserving action/coordinates under re-expansion. For second-mode annihilation c_1, intrinsic `I ⊗g a` has coefficient 1 while its ordinary state-basis matrix is `P⊗a`. Reconstructing ordinary `P_0 a_1` placements would insert P twice and is wrong for operator coordinates. basis_operators enumerates ordered placements without local Product evaluation or full matrices.
+Tensor state bases add no sign and preserve space kind in enumeration,
+expansion, and coordinates. Operator bases are factor-ordered placement
+products: `expand`, `coordinates`, and their explicit-space variants use
+intrinsic sorted terms rather than ordinary action matrices containing parity
+strings, and reconstruct placements bound to the original space so action and
+coordinates are preserved under re-expansion.
 
-The empty basis `{1}`, rightmost-fastest order, and non-orthonormal state bases retain the same contracts. See [common evaluation bounds](composite-expression.md#42-shared-apis-and-minimal-capabilities) and [intrinsic/ordinary representations](composite-expression.md#111-intrinsic-terms-and-ordinary-representations).
+For example, for second-mode annihilation `c_1`, intrinsic `I ⊗g a` has
+coefficient `1` while its ordinary state-basis matrix is `P ⊗ a`; reconstructing
+ordinary `P_0 a_1` placements would insert `P` twice and is invalid for
+operator coordinates. `basis_operators` enumerates ordered placements without
+local `Product` evaluation or full matrices.
+
+The empty basis `{1}`, rightmost-fastest order, and non-orthonormal state bases
+retain the same contracts. See
+[common evaluation bounds](composite-expression.md#42-shared-apis-and-minimal-capabilities)
+and [intrinsic/ordinary representations](composite-expression.md#111-intrinsic-terms-and-ordinary-representations).

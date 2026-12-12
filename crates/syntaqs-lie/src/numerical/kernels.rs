@@ -1,7 +1,7 @@
 //! Internal real dense kernels. No physical Hilbert-space matrix is constructed here.
 
 use ndarray::{Array1, Array2};
-use ndarray_linalg::{Eigh, Lapack, SVD, Scalar, Solve, UPLO};
+use ndarray_linalg::{Eigh, Lapack, SVD, Scalar, UPLO};
 use num_complex::Complex;
 use num_traits::{Float, FromPrimitive};
 
@@ -182,7 +182,9 @@ where
     })
 }
 
-pub(crate) fn solve<R>(
+// Reference for SVD rank policy. Production projections use the Gram LU.
+#[cfg(test)]
+fn solve<R>(
     matrix: &Array2<R>,
     rhs: &Array1<R>,
     options: &NumericalOptions<R>,
@@ -191,6 +193,8 @@ where
     R: Float + Scalar<Real = R> + Lapack,
     NumericalOptions<R>: Default,
 {
+    use ndarray_linalg::Solve;
+
     options.validate()?;
     if matrix.nrows() != matrix.ncols() || matrix.nrows() != rhs.len() {
         return Err(NumericalError::Shape(
@@ -211,36 +215,6 @@ where
     let result = matrix.solve(rhs)?;
     finite(result.iter().copied())?;
     Ok(result)
-}
-
-/// Checks Gram eigenvalues directly, with a separately reported cutoff.
-pub(crate) fn gram_spectrum<R>(
-    matrix: &Array2<R>,
-    options: &NumericalOptions<R>,
-) -> Result<(Spectrum<R>, R), NumericalError>
-where
-    R: Float + Scalar<Real = R> + Lapack,
-    NumericalOptions<R>: Default,
-{
-    let spectrum = symmetric_eigen(matrix, options)?;
-    let largest = spectrum.values.iter().copied().fold(R::zero(), Float::max);
-    let threshold = options.gram_cutoff(matrix.nrows())? * largest;
-    finite([threshold])?;
-    if spectrum.values.iter().any(|&value| value < -threshold) {
-        return Err(NumericalError::IndefiniteGram);
-    }
-    let rank = spectrum
-        .values
-        .iter()
-        .filter(|&&value| value > threshold)
-        .count();
-    if rank != matrix.nrows() {
-        return Err(NumericalError::SingularBasis {
-            rank,
-            dimension: matrix.nrows(),
-        });
-    }
-    Ok((spectrum, threshold))
 }
 
 #[cfg(test)]

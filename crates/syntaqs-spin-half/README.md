@@ -1,18 +1,18 @@
 # syntaqs-spin-half
 
-Construct spin-1/2 states, Pauli operators, and XYZ or Heisenberg chain models
+Construct spin-1/2 states, physical spin operators, and XYZ or Heisenberg chain models
 using the shared expressions and evaluator in [syntaqs-core](../syntaqs-core/README.md).
 `SpinHalf<C>` selects the coefficient type once for the system.
 
-Install core and spin-half with the [same version tag](../../docs/installation.md)
+Install `syntaqs-core` and `syntaqs-spin-half` with the [same version tag](../../docs/installation.md)
 and use that tag's documentation. The API paths below describe the current
 checkout. This crate uses `no_std + alloc`; local numeric capabilities are
 requested per operation, and primitives carry no fixed coefficient precision.
 
 ## Applying a local operator
 
-Pauli X maps spin up to spin down. This example evaluates that action without a
-basis or matrix:
+The physical spin component `Sx` maps spin up to half of spin down. The local
+expression evaluates this action directly.
 
 ```rust
 use num_complex::Complex;
@@ -25,7 +25,7 @@ fn main() {
     let down = up.act(&Spin::operator(Op::Sx)).evaluate();
     assert_eq!(
         down.inner_product(&Spin::state(Ket::Down)),
-        Complex::new(1.0, 0.0)
+        Complex::new(0.5, 0.0)
     );
 }
 ```
@@ -36,24 +36,27 @@ normalization, and numerical export.
 
 ## Physical conventions and available APIs
 
-With `hbar = 1`, `Sx`, `Sy`, and `Sz` are Pauli matrices; physical spins are
-`J = S/2`. The ladder operators are `Sp = (Sx + i Sy)/2` and
-`Sm = (Sx - i Sy)/2`. Model couplings use physical spins: Heisenberg is
-`H = -(g/4) sum S_i · S_j`, with positive `g` ferromagnetic.
+With `hbar = 1`, `Sx`, `Sy`, and `Sz` are half the Pauli matrices and satisfy
+`Sx² + Sy² + Sz² = 3I/4`. The ladder operators are `Sp = Sx + i Sy` and
+`Sm = Sx - i Sy`. The Heisenberg model is `H = -J Σ S_i · S_j`, with positive
+`J` ferromagnetic.
 
 | Module | Provides |
 | --- | --- |
 | `state` | `SpinHalfState::{Up, Down}` |
 | `operator` | `SpinHalfOperator::{I, Sx, Sy, Sz, Sp, Sm}` and local rules |
-| `basis` | State `SzBasis` in Up/Down order; operator `CartesianBasis` and `LadderBasis` |
+| `basis` | State `SzBasis` in `Up`/`Down` order; operator `CartesianBasis` and `LadderBasis` |
 | `models` | `SpinHalfModels` for XYZ/Heisenberg and model errors |
 
-Cartesian operator-basis elements are orthonormal under `Tr(A†B)/2`. All
-primitives are even, with parity operator I. The caller supplies site spaces
-and indices; model helpers use geometry, and product states use core expression
-building blocks.
+The Cartesian operator basis is orthogonal under `Tr(A†B)/2`, with squared
+norm `1` for identity and `1/4` for each spin component. All primitives are
+even, with parity operator `I`.
 
 ## Integration and references
+
+The caller supplies site spaces and indices. Model helpers use
+[syntaqs-geometry](../syntaqs-geometry/README.md), and product states use
+[syntaqs-core](../syntaqs-core/README.md) expression building blocks.
 
 See the [API overview](src/lib.rs), [local conventions](../../docs/design/local-structure.md#6-spin-12-conventions),
 and [chain-model contracts](../../docs/design/models.md#2-spinhalf-model-construction).

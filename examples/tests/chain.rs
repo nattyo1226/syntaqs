@@ -1,4 +1,4 @@
-#[cfg(feature = "export")]
+#[cfg(feature = "lie")]
 extern crate blas_provider as _;
 
 use num_complex::Complex;
@@ -16,7 +16,16 @@ use syntaqs_geometry::{geometry::Boundary, geometry::chain::Chain};
 use syntaqs_normalize::{expectation::NormalizedExpectation, norm::Norm, norm::Normalize};
 use syntaqs_spin_half::{SpinHalf, state::SpinHalfState};
 
-trait Real: Num + Copy + PartialOrd + Neg<Output = Self> + FromPrimitive + ToPrimitive + Debug {
+trait Real:
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
+    + Copy
+    + PartialOrd
+    + Neg<Output = Self>
+    + FromPrimitive
+    + ToPrimitive
+    + Debug
+{
     const ATOL: f64;
     const RTOL: f64;
 }

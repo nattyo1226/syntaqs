@@ -20,7 +20,9 @@ pub const OPS: [O; 7] = [
 ];
 pub const STATES: [S; 2] = [S::Empty, S::Occupied];
 pub type Matrix = Vec<Complex<f64>>;
-pub trait Real: Float + FromPrimitive + core::fmt::Debug {
+pub trait Real:
+    syntaqs_core::coefficient::binary_scale::BinaryScale + Float + FromPrimitive + core::fmt::Debug
+{
     const TOL: f64;
 }
 impl Real for f32 {

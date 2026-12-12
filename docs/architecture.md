@@ -1,6 +1,6 @@
 # syntaqs architecture overview
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Overall structure
 
@@ -55,7 +55,7 @@ the concrete algebras.
 
 Geometry, normalize, export, lie, and the three concrete algebras depend on core. Each algebra's model construction uses geometry. Basic depends on core only for tests and doctests; UUID generation stays in basic. Lie owns its deterministic decomposition sampling stream. Production libraries do not depend on examples, syntaqs-tests, or the development BLAS provider.
 
-Core, geometry, spin-half, and fermion use `no_std + alloc`; basic, normalize, export, lie, and spin-one use std. Export has no default features, always supports Vec, and independently enables ndarray and sprs. Lie enables ndarray BLAS and retains native linkage through provider-neutral blas-src; applications select a source supplying BLAS and LAPACK.
+`syntaqs-core`, `syntaqs-geometry`, `syntaqs-spin-half`, and `syntaqs-fermion` use `no_std + alloc`; `syntaqs-basic`, `syntaqs-normalize`, `syntaqs-export`, `syntaqs-lie`, and `syntaqs-spin-one` use `std`. `syntaqs-export` has no default features, always supports `Vec`, and independently enables `ndarray` and `sprs`. `syntaqs-lie` enables `ndarray` BLAS and retains native linkage through provider-neutral `blas-src`; applications select a provider supplying BLAS and LAPACK.
 
 ## 4. Main data and operations
 

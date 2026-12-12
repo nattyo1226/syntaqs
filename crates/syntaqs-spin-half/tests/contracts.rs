@@ -20,7 +20,16 @@ use State::{Down, Up};
 const OPS: [Op; 6] = [I, Sx, Sy, Sz, Sp, Sm];
 const STATES: [State; 2] = [Up, Down];
 
-trait Real: Num + Copy + PartialOrd + Neg<Output = Self> + Debug + FromPrimitive + ToPrimitive {
+trait Real:
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
+    + Copy
+    + PartialOrd
+    + Neg<Output = Self>
+    + Debug
+    + FromPrimitive
+    + ToPrimitive
+{
     const ATOL: f64;
     const RTOL: f64;
 }
@@ -53,9 +62,9 @@ fn vector(state: State) -> Vector {
 fn matrix(op: Op) -> Matrix {
     match op {
         I => [[c(1.0, 0.0), c(0.0, 0.0)], [c(0.0, 0.0), c(1.0, 0.0)]],
-        Sx => [[c(0.0, 0.0), c(1.0, 0.0)], [c(1.0, 0.0), c(0.0, 0.0)]],
-        Sy => [[c(0.0, 0.0), c(0.0, -1.0)], [c(0.0, 1.0), c(0.0, 0.0)]],
-        Sz => [[c(1.0, 0.0), c(0.0, 0.0)], [c(0.0, 0.0), c(-1.0, 0.0)]],
+        Sx => [[c(0.0, 0.0), c(0.5, 0.0)], [c(0.5, 0.0), c(0.0, 0.0)]],
+        Sy => [[c(0.0, 0.0), c(0.0, -0.5)], [c(0.0, 0.5), c(0.0, 0.0)]],
+        Sz => [[c(0.5, 0.0), c(0.0, 0.0)], [c(0.0, 0.0), c(-0.5, 0.0)]],
         Sp => [[c(0.0, 0.0), c(1.0, 0.0)], [c(0.0, 0.0), c(0.0, 0.0)]],
         Sm => [[c(0.0, 0.0), c(0.0, 0.0)], [c(1.0, 0.0), c(0.0, 0.0)]],
     }
@@ -311,31 +320,31 @@ fn check_algebra_laws<T: Real>() {
 
 fn check_spin_relations<T: Real>() {
     for (a, b, expected, factor) in [
-        (Sx, Sy, Sz, c(0.0, 2.0)),
-        (Sy, Sz, Sx, c(0.0, 2.0)),
-        (Sz, Sx, Sy, c(0.0, 2.0)),
-        (Sp, Sm, Sz, c(1.0, 0.0)),
-        (Sz, Sp, Sp, c(2.0, 0.0)),
-        (Sz, Sm, Sm, c(-2.0, 0.0)),
+        (Sx, Sy, Sz, c(0.0, 1.0)),
+        (Sy, Sz, Sx, c(0.0, 1.0)),
+        (Sz, Sx, Sy, c(0.0, 1.0)),
+        (Sp, Sm, Sz, c(2.0, 0.0)),
+        (Sz, Sp, Sp, c(1.0, 0.0)),
+        (Sz, Sm, Sm, c(-1.0, 0.0)),
     ] {
         let ab = <Op as Product<Complex<T>>>::product(&a, &b);
         let ba = <Op as Product<Complex<T>>>::product(&b, &a).scaled(c(-1.0, 0.0));
         assert_matrix::<T>(operator_value(&(ab + ba)), scale(matrix(expected), factor));
     }
-    for op in [Sx, Sy, Sz] {
-        assert_matrix::<T>(
-            operator_value(&<Op as Product<Complex<T>>>::product(&op, &op)),
-            matrix(I),
-        );
-    }
+    let multiply = |a, b| <Op as Product<Complex<T>>>::product(&a, &b);
+    let casimir = multiply(Sx, Sx) + multiply(Sy, Sy) + multiply(Sz, Sz);
+    let ladder_casimir =
+        (multiply(Sp, Sm) + multiply(Sm, Sp)).scaled(c(0.5, 0.0)) + multiply(Sz, Sz);
+    let expected = scale(matrix(I), c(0.75, 0.0));
+    assert_matrix::<T>(operator_value(&casimir), expected);
+    assert_matrix::<T>(operator_value(&ladder_casimir), expected);
     for op in [Sp, Sm] {
         assert!(<Op as Product<Complex<T>>>::product(&op, &op).is_empty());
     }
     for (primitive, sign) in [(Sp, 1.0), (Sm, -1.0)] {
         let direct = Lc::<_, Complex<T>>::primitive(primitive);
-        let decomposition = (Lc::primitive(Sx)
-            + Lc::<_, Complex<T>>::primitive(Sy).scaled(c(0.0, sign)))
-        .scaled(c(0.5, 0.0));
+        let decomposition =
+            Lc::primitive(Sx) + Lc::<_, Complex<T>>::primitive(Sy).scaled(c(0.0, sign));
         assert_matrix::<T>(operator_value(&decomposition), matrix(primitive));
         for op in OPS {
             let op = Lc::primitive(op);
@@ -363,7 +372,13 @@ fn check_spin_relations<T: Real>() {
     }
 }
 
-fn check_operator_basis<T: Real, B: Basis<Op, Complex<T>>>(basis: &B, expected: [Op; 4]) {
+fn check_operator_basis<T: Real, B: Basis<Op, Complex<T>>>(
+    basis: &B,
+    expected: [Op; 4],
+    squared_norms: [f64; 4],
+) {
+    use syntaqs_core::expression::local::LocalOperator;
+
     let elements: Vec<_> = basis.elements().collect();
     assert_eq!(elements, expected);
     assert_eq!(elements.len(), dim_op::<Op>().unwrap());
@@ -385,6 +400,15 @@ fn check_operator_basis<T: Real, B: Basis<Op, Complex<T>>>(basis: &B, expected: 
             assert!(basis.index(&term.operand).is_some());
         }
     }
+    let primitive = LocalOperator::<Op, Complex<T>>::primitive;
+    for (i, a) in expected.into_iter().enumerate() {
+        for (j, b) in expected.into_iter().enumerate() {
+            assert_complex::<T>(
+                complex64(primitive(a).hs_inner_product(&primitive(b))),
+                c(if i == j { squared_norms[i] } else { 0.0 }, 0.0),
+            );
+        }
+    }
 }
 
 fn check_bases<T: Real>() {
@@ -398,8 +422,8 @@ fn check_bases<T: Real>() {
         }
     }
     state_basis::<T, _>(&SzBasis);
-    check_operator_basis::<T, _>(&CartesianBasis, [I, Sx, Sy, Sz]);
-    check_operator_basis::<T, _>(&LadderBasis, [I, Sp, Sm, Sz]);
+    check_operator_basis::<T, _>(&CartesianBasis, [I, Sx, Sy, Sz], [1.0, 0.25, 0.25, 0.25]);
+    check_operator_basis::<T, _>(&LadderBasis, [I, Sp, Sm, Sz], [1.0, 0.5, 0.5, 0.25]);
     for op in OPS {
         let original = Lc::<_, Complex<T>>::primitive(op);
         let cartesian = expand(&CartesianBasis, &original);
@@ -422,7 +446,7 @@ fn check_bases<T: Real>() {
     let sum = Lc::<_, Complex<T>>::primitive(Sp) + Lc::primitive(Sm);
     for (a, b) in coordinates(&CartesianBasis, &sum).into_iter().zip([
         c(0.0, 0.0),
-        c(1.0, 0.0),
+        c(2.0, 0.0),
         c(0.0, 0.0),
         c(0.0, 0.0),
     ]) {
@@ -1143,7 +1167,7 @@ fn composite_empty_zero_spectator_and_overflow_contracts() {
     );
     assert_eq!(state.inner_product(&state).unwrap(), c(1.0, 0.0));
     let local = LO::primitive(Sz).at(factors.last().unwrap()).unwrap();
-    assert_eq!(state.expectation(&local).unwrap(), c(1.0, 0.0));
+    assert_eq!(state.expectation(&local).unwrap(), c(0.5, 0.0));
     let zero = state
         .act(&LO::primitive(Sp).at(&factors[0]).unwrap())
         .unwrap()

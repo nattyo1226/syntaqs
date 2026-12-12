@@ -10,7 +10,8 @@ use syntaqs_core::{
 use syntaqs_export::{Export, Exported, matrix::args::MatrixArgs};
 use syntaqs_geometry::{geometry::Boundary, geometry::chain::Chain, mapping::MappingError};
 use syntaqs_spin_one::{
-    SpinOne, basis::SzBasis, operator::SpinOneOperator as O, state::SpinOneState as S,
+    SpinOne, basis::CartesianBasis, basis::SzBasis, operator::SpinOneOperator as O,
+    state::SpinOneState as S,
 };
 
 type Spin<T> = SpinOne<Complex<T>>;
@@ -59,7 +60,7 @@ fn reference(n: usize, pairs: &[(usize, usize)], model: Model) -> Matrix {
             (0..n).fold(vec![1.0.into()], |previous, position| {
                 kron(
                     &previous,
-                    &physical_matrix(if position == left || position == right {
+                    &matrix(if position == left || position == right {
                         axis
                     } else {
                         O::I
@@ -163,6 +164,29 @@ fn matrices_match_independent_small_chains_f32() {
 #[test]
 fn matrices_match_independent_small_chains_f64() {
     small_chains::<f64>();
+}
+
+#[test]
+fn blbq_cartesian_coordinates_include_the_energy_offset() {
+    let (j, k) = (0.7, -0.3);
+    let sites = [H::factor(11), H::factor(7)];
+    let h = Model::Blbq(j, k).build::<f64>(&Chain::new(2, Boundary::Open), &sites);
+    let mut actual = [Complex::new(0.0, 0.0); 81];
+    for entry in h.coordinates(&CartesianBasis).unwrap().flat_entries() {
+        let (index, coefficient) = entry.unwrap();
+        actual[index] = *coefficient;
+    }
+
+    // X² = 4I/3 - X/2 + Y/2, where Y is the quadrupole exchange.
+    let mut expected = [Complex::new(0.0, 0.0); 81];
+    expected[0] = (-4.0 * k / 3.0).into();
+    for axis in 1..=3 {
+        expected[axis * 10] = (k / 2.0 - j).into();
+    }
+    for quadrupole in 4..=8 {
+        expected[quadrupole * 10] = (-k / 2.0).into();
+    }
+    values::<f64>(&actual, &expected);
 }
 
 fn total_spin<T: Real>() {
@@ -359,46 +383,21 @@ fn every_model_validates_even_with_no_edges_and_zero_couplings() {
 }
 
 #[test]
-fn construction_needs_rational_arithmetic_but_no_float_or_evaluation() {
+fn construction_uses_conversion_negation_and_cloning() {
     #[derive(PartialEq, Eq, PartialOrd, Ord)]
     struct Index(u8);
     struct Input(i32);
     #[derive(Clone)]
-    struct Coefficient(f64);
-    impl core::ops::Add for Coefficient {
-        type Output = Self;
-        fn add(self, rhs: Self) -> Self {
-            Self(self.0 + rhs.0)
-        }
-    }
-
-    impl core::ops::Mul for Coefficient {
-        type Output = Self;
-        fn mul(self, rhs: Self) -> Self {
-            Self(self.0 * rhs.0)
-        }
-    }
-
-    impl core::ops::Div for Coefficient {
-        type Output = Self;
-        fn div(self, rhs: Self) -> Self {
-            Self(self.0 / rhs.0)
-        }
-    }
-    impl num_traits::One for Coefficient {
-        fn one() -> Self {
-            Self(1.0)
-        }
-    }
+    struct Coefficient(i32);
 
     impl From<Input> for Coefficient {
         fn from(value: Input) -> Self {
-            Self(f64::from(value.0))
+            Self(value.0)
         }
     }
     impl From<i32> for Coefficient {
         fn from(value: i32) -> Self {
-            Self(f64::from(value))
+            Self(value)
         }
     }
     impl core::ops::Neg for Coefficient {
@@ -407,7 +406,6 @@ fn construction_needs_rational_arithmetic_but_no_float_or_evaluation() {
             Self(-self.0)
         }
     }
-    // No Zero, Float, primitive rules or index Clone/Hash/Ord.
     let sites = [H::factor(Index(11)), H::factor(Index(7))];
     let chain = Chain::new(2, Boundary::Open);
     type Q = SpinOne<Coefficient>;

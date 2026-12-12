@@ -1,6 +1,6 @@
 # Future work
 
-Updated: 2026-11-21
+Updated: 2026-12-12
 
 The topics below are deferred investigations and unadopted proposals, not a
 release commitment. Use [architecture](architecture.md) and the
@@ -18,7 +18,8 @@ questions and completion criteria without presuming type unification.
 
 ## 2. Unimplemented features and proposals
 
-These features or candidates have not started; public APIs, schedules, and priorities are undecided. Use a plan in `plans/` when implementation needs multiple stages or prior investigation; straightforward changes need no plan. Reflect implemented specifications in `design/`.
+These features and candidates have not started; public APIs, schedules, and
+priorities are undecided.
 
 | Area | Future scope |
 | --- | --- |
@@ -36,8 +37,8 @@ Current local algebras cover spin-1/2, spin-1, and single-mode fermions and thei
 models. Extension candidates fall into three groups:
 
 - New local systems: general spin-S, qudits, and bosons with truncation.
-- Spin-one representations: MatrixUnitBasis, spherical-tensor phase conventions,
-  and exact Product/Act without Float.
+- Spin-1 representations: `MatrixUnitBasis`, spherical-tensor phase conventions,
+  and exact `Product`/`Act` without `Float`.
 - Model construction: generic spinful-fermion helpers, arbitrary lattices, and
   variable couplings.
 
@@ -59,8 +60,10 @@ Automatic source retention, structural expression comparison, and general action
 - Parameterized operators, symbolic coefficients, and large symbolic computations.
 - MPS/MPO conversion, MPO generation/minimization, and tensor-network truncation, gauges, and canonical forms.
 - GPU, distributed, and large-scale numerical backends.
+- Supertrace (distinct from the ordinary trace currently provided).
 
-Do not create crates solely for prospective features before their independent responsibilities, dependencies, and execution boundaries are concrete. Supertrace differs from ordinary trace and is not currently provided.
+Crate boundaries for prospective features remain undecided until their
+responsibilities, dependencies, and execution requirements are concrete.
 
 ## 3. Outstanding verification and performance
 

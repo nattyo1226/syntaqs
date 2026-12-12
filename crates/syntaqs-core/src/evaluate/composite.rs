@@ -5,7 +5,7 @@ use num_traits::{One, Zero};
 use super::{
     ProductAction,
     local::Evaluator as LocalEvaluator,
-    state_terms::{Key, Ready, Sum, Terms},
+    state_terms::{Ready, ShapeView, Sum, TensorUpdate, Terms},
 };
 use crate::expression::composite::{OpExpr, OpNode, State, StateExpr, StateNode};
 use crate::expression::error::ExpressionError;
@@ -33,11 +33,7 @@ enum Task<'a, I, S, O, C> {
         HilbertSpace<I>,
     ),
     VisitLocal(Ready<C>, usize),
-    FinishLocalTensor {
-        shape: usize,
-        first: usize,
-        count: usize,
-    },
+    FinishLocalTensor(TensorUpdate),
     FinishLocalSum {
         remaining: alloc::vec::IntoIter<Ready<C>>,
         start: usize,
@@ -212,17 +208,17 @@ where
                     memo.insert(ptr::from_ref(source.node()), values.last().unwrap().clone());
                 }
                 Task::ThenApply(op, scope) => {
-                    if values.last().unwrap().shape != 0 {
+                    if !terms.is_zero(values.last().unwrap()) {
                         tasks.push(Task::Apply(values.pop().unwrap(), op, false, scope));
                     }
                 }
                 Task::ContinueProduct(product, scope) => {
-                    if values.last().unwrap().shape != 0 {
+                    if !terms.is_zero(values.last().unwrap()) {
                         apply_product(&mut tasks, values.pop().unwrap(), product, scope);
                     }
                 }
                 Task::ContinuePlacedProduct(product, factor, scope) => {
-                    if values.last().unwrap().shape != 0 {
+                    if !terms.is_zero(values.last().unwrap()) {
                         apply_placed_product(
                             &mut tasks,
                             values.pop().unwrap(),
@@ -352,13 +348,8 @@ where
                 }
                 Task::VisitLocal(state, start) => {
                     let placement = placement.as_ref().expect("local action");
-                    if state.shape == 0 {
-                        values.push(state);
-                        continue;
-                    }
-                    match terms.key(state.shape) {
-                        Key::Local(..) => {
-                            let (local, factor) = terms.local_parts(state.shape).unwrap();
+                    match terms.view(&state) {
+                        ShapeView::Local(local, factor) => {
                             let op = if start == placement.target {
                                 placement.operator.clone()
                             } else {
@@ -372,56 +363,27 @@ where
                             }
                             values.push(ready);
                         }
-                        Key::Unit => values.push(state),
-                        Key::Tensor(children) => {
+                        ShapeView::Zero | ShapeView::Unit => values.push(state),
+                        ShapeView::Tensor => {
+                            let (update, visits) = terms.affected_tensor(
+                                &state,
+                                start,
+                                placement.target,
+                                placement.odd,
+                            );
                             if let Some(c) = state.coefficient {
                                 tasks.push(Task::Scale(c));
                             }
-                            let width = terms.factor_count(state.shape);
-                            // Normalized tensors have no unit children.
-                            let single_factors = width == children.len();
-                            let (end, mut position) = if placement.target >= start + width {
-                                debug_assert!(placement.odd);
-                                (children.len(), start + width)
-                            } else if single_factors {
-                                (placement.target - start + 1, placement.target + 1)
-                            } else {
-                                let mut position = start;
-                                let child = children
-                                    .iter()
-                                    .position(|&shape| {
-                                        position += terms.factor_count(shape);
-                                        placement.target < position
-                                    })
-                                    .expect("target covered by tensor");
-                                (child + 1, position)
-                            };
-                            let first = if placement.odd { 0 } else { end - 1 };
-                            tasks.push(Task::FinishLocalTensor {
-                                shape: state.shape,
-                                first,
-                                count: end - first,
-                            });
-                            for &shape in children[first..end].iter().rev() {
-                                position -= if single_factors {
-                                    1
-                                } else {
-                                    terms.factor_count(shape)
-                                };
-                                tasks.push(Task::VisitLocal(
-                                    Ready {
-                                        coefficient: None,
-                                        shape,
-                                    },
-                                    position,
-                                ));
-                            }
+                            tasks.push(Task::FinishLocalTensor(update));
+                            tasks.extend(
+                                visits.map(|(child, start)| Task::VisitLocal(child, start)),
+                            );
                         }
-                        Key::Sum(_) => {
+                        ShapeView::Sum(children) => {
                             if let Some(c) = state.coefficient {
                                 tasks.push(Task::Scale(c));
                             }
-                            let mut remaining = terms.sum_children(state.shape).into_iter();
+                            let mut remaining = children.into_iter();
                             let first = remaining.next().expect("nonempty sum");
                             sums.push(Sum::new());
                             tasks.push(Task::FinishLocalSum { remaining, start });
@@ -429,13 +391,9 @@ where
                         }
                     }
                 }
-                Task::FinishLocalTensor {
-                    shape,
-                    first,
-                    count,
-                } => {
-                    let updated =
-                        terms.update_tensor(shape, first, values.drain(values.len() - count..));
+                Task::FinishLocalTensor(update) => {
+                    let first = values.len() - update.count;
+                    let updated = terms.update_tensor(update, values.drain(first..));
                     values.push(updated);
                 }
                 Task::FinishLocalSum {

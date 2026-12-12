@@ -393,3 +393,69 @@ fn export_errors_retain_the_original_error_as_their_source() {
         assert!(e.source().unwrap().is::<sprs::errors::StructureError>());
     }
 }
+
+#[test]
+fn vector_size_checks_precede_basis_expansion() {
+    use std::cell::Cell;
+    use syntaqs_core::system::ExpressionFactory;
+
+    struct CountingBasis(Cell<usize>);
+    impl BasisElements<Ket> for CountingBasis {
+        fn element(&self, i: usize) -> Option<Ket> {
+            Ordered.element(i)
+        }
+        fn index(&self, p: &Ket) -> Option<usize> {
+            Ordered.index(p)
+        }
+    }
+    impl Basis<Ket, f64> for CountingBasis {
+        fn expand_indices(&self, p: &Ket) -> LinearCombination<usize, f64> {
+            self.0.set(self.0.get() + 1);
+            Ordered.expand_indices(p)
+        }
+    }
+
+    let basis = CountingBasis(Cell::new(0));
+    let state = |n| {
+        let space = HilbertSpace::tensor_all((0..n).map(HilbertSpace::factor)).unwrap();
+        ExpressionFactory::<Ket, Op, f64>::state_tensor_from((0..n).map(|_| Ket(0)), &space)
+            .unwrap()
+    };
+    let overflow = state(usize::BITS);
+    let dense: Result<Exported<Vec<_>, _>, _> = (&overflow).export(&basis);
+    assert!(matches!(dense, Err(ExportError::Dimension(_))));
+
+    // The axis fits, but a dense f64 vector would need isize::MAX + 1 bytes.
+    let large = state(usize::BITS - 4);
+    let dense: Result<Exported<Vec<_>, _>, _> = (&large).export(&basis);
+    assert!(matches!(dense, Err(ExportError::SizeOverflow)));
+    #[cfg(feature = "ndarray")]
+    {
+        let array: Result<Exported<ndarray::Array1<_>, _>, _> = (&large).export(&basis);
+        assert!(matches!(array, Err(ExportError::SizeOverflow)));
+    }
+    #[cfg(feature = "sprs")]
+    {
+        let sparse: Result<Exported<sprs::CsVec<_>, _>, _> = (&overflow).export(&basis);
+        assert!(matches!(sparse, Err(ExportError::Dimension(_))));
+    }
+    assert_eq!(basis.0.get(), 0);
+
+    // Destination errors take precedence over a malformed expansion rule.
+    let invalid = Broken(3);
+    let result: Result<Exported<Vec<_>, _>, _> = (&large).export(&invalid);
+    assert!(matches!(result, Err(ExportError::SizeOverflow)));
+    let result: Result<Exported<Vec<_>, _>, _> = (&state(1)).export(&invalid);
+    assert!(matches!(
+        result,
+        Err(ExportError::Basis(BasisError::IndexOutOfBounds { .. }))
+    ));
+
+    #[cfg(feature = "sprs")]
+    {
+        let sparse: Exported<sprs::CsVec<_>, _> = (&large).export(&basis).unwrap();
+        assert_eq!(sparse.data().dim(), 1usize << (usize::BITS - 4));
+        assert_eq!(sparse.data().nnz(), 1);
+        assert!(basis.0.get() > 0);
+    }
+}

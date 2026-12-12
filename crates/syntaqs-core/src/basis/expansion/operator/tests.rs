@@ -495,11 +495,11 @@ fn expanded_terms_share_identity_handles_and_keep_aggregated_coefficients() {
         match op.node() {
             OpNode::Local(local, factor) => {
                 let digit = match local.node() {
-                    OperatorNode::Primitive(P::I) => {
+                    OperatorNode::Primitive(p) if matches!(p.as_ref(), P::I) => {
                         identities.push(local.node());
                         0
                     }
-                    OperatorNode::Primitive(P::Unit(1)) => 1,
+                    OperatorNode::Primitive(p) if matches!(p.as_ref(), P::Unit(1)) => 1,
                     _ => panic!("expanded basis element"),
                 };
                 if let Some(previous) =

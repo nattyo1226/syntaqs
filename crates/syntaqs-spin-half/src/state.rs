@@ -1,6 +1,6 @@
 //! Spin-1/2 states, their orthonormal inner product, and operator actions.
 
-use core::ops::Neg;
+use core::ops::{Add, Div, Neg};
 
 use num_traits::{One, Zero};
 use syntaqs_core::{
@@ -9,10 +9,13 @@ use syntaqs_core::{
     space::DimensionOverflow,
 };
 
-use crate::{SpinHalfOperator, coefficient::imaginary};
+use crate::{
+    SpinHalfOperator,
+    coefficient::{half, imaginary},
+};
 
 /// The eigenstates of `Sz`, independent of coefficient precision.
-/// Display writes `up` or `down`; state expressions add ket markers and indices.
+/// Display writes `up` or `down`. State expressions add ket markers and indices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SpinHalfState {
     /// The state with `Sz` eigenvalue `+1/2`, first in the state basis.
@@ -38,7 +41,7 @@ impl<C: Zero + One> InnerProduct<C> for SpinHalfState {
 
 impl<C> Act<C> for SpinHalfState
 where
-    C: One + Neg<Output = C> + ImaginaryUnit,
+    C: One + Add<Output = C> + Div<Output = C> + Neg<Output = C> + ImaginaryUnit,
 {
     type Operator = SpinHalfOperator;
     type Term = Self;
@@ -50,12 +53,12 @@ where
 
         match (*operator, *self) {
             (I, state) => Lc::primitive(state),
-            (Sx, Up) => Lc::term(C::one(), Down),
-            (Sx, Down) => Lc::term(C::one(), Up),
-            (Sy, Up) => Lc::term(imaginary(C::one()), Down),
-            (Sy, Down) => Lc::term(imaginary(-C::one()), Up),
-            (Sz, Up) => Lc::term(C::one(), Up),
-            (Sz, Down) => Lc::term(-C::one(), Down),
+            (Sx, Up) => Lc::term(half::<C>(), Down),
+            (Sx, Down) => Lc::term(half::<C>(), Up),
+            (Sy, Up) => Lc::term(imaginary(half::<C>()), Down),
+            (Sy, Down) => Lc::term(imaginary(-half::<C>()), Up),
+            (Sz, Up) => Lc::term(half::<C>(), Up),
+            (Sz, Down) => Lc::term(-half::<C>(), Down),
             (Sp, Up) | (Sm, Down) => Lc::zero(),
             (Sp, Down) => Lc::primitive(Up),
             (Sm, Up) => Lc::primitive(Down),

@@ -5,7 +5,8 @@ use std::{fmt::Debug, ops::Neg};
 use syntaqs_spin_half::operator::SpinHalfOperator as Op;
 
 pub trait Real:
-    Num
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
     + NumAssign
     + Default
     + Send
@@ -44,9 +45,9 @@ pub fn local<T: Real>(op: Op) -> Vec<Complex<T>> {
     use Op::*;
     match op {
         I => vec![c(1., 0.), c(0., 0.), c(0., 0.), c(1., 0.)],
-        Sx => vec![c(0., 0.), c(1.0, 0.), c(1.0, 0.), c(0., 0.)],
-        Sy => vec![c(0., 0.), c(0., -1.0), c(0., 1.0), c(0., 0.)],
-        Sz => vec![c(1.0, 0.), c(0., 0.), c(0., 0.), c(-1.0, 0.)],
+        Sx => vec![c(0., 0.), c(0.5, 0.), c(0.5, 0.), c(0., 0.)],
+        Sy => vec![c(0., 0.), c(0., -0.5), c(0., 0.5), c(0., 0.)],
+        Sz => vec![c(0.5, 0.), c(0., 0.), c(0., 0.), c(-0.5, 0.)],
         Sp => vec![c(0., 0.), c(1., 0.), c(0., 0.), c(0., 0.)],
         Sm => vec![c(0., 0.), c(0., 0.), c(1., 0.), c(0., 0.)],
     }

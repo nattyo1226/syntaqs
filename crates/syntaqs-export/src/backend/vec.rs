@@ -1,13 +1,20 @@
 //! Dense Vec storage.
 
 use super::{MatrixBuilder, MatrixStorage, VectorStorage, reserve};
-use crate::ExportError;
+use crate::{
+    ExportError,
+    matrix::metadata::{Layout, Storage},
+};
 use num_traits::Zero;
 
 impl<C: Zero> VectorStorage<C> for Vec<C> {
+    fn validate_dimension(dimension: usize) -> Result<(), ExportError> {
+        super::validate_length::<C>(dimension)
+    }
+
     fn build(
         dimension: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = super::FlatEntry<C>>,
     ) -> Result<Self, ExportError> {
         let mut values = Vec::new();
         reserve(&mut values, dimension)?;
@@ -26,6 +33,7 @@ pub(crate) struct DenseBuilder<C> {
 }
 
 impl<C: Zero> MatrixStorage<C> for Vec<C> {
+    const STORAGE: Storage = Storage::Dense(Layout::RowMajor);
     type Builder = DenseBuilder<C>;
     fn builder(dimension: usize) -> Result<Self::Builder, ExportError> {
         let count = dimension
@@ -43,7 +51,7 @@ impl<C> MatrixBuilder<C> for DenseBuilder<C> {
     fn column(
         &mut self,
         col: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = super::FlatEntry<C>>,
     ) -> Result<(), ExportError> {
         if col >= self.dimension {
             return Err(ExportError::InvalidShape);

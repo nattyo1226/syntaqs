@@ -2,7 +2,6 @@ use super::args::Ambient;
 use crate::{
     Export, ExportError, Exported, MatrixArgs, MatrixMetadata,
     backend::{MatrixBuilder, MatrixStorage},
-    coordinates::into_flat_entries,
 };
 use num_traits::{One, Zero};
 use std::{marker::PhantomData, ops::Mul};
@@ -37,7 +36,7 @@ where
             let column = LocalState::primitive(primitive)
                 .act(self)
                 .coordinates(args.basis)?;
-            builder.column(count, into_flat_entries(column))?;
+            builder.column(count, column.into_flat_entries())?;
             count += 1;
         }
         if count != dimension {
@@ -46,6 +45,7 @@ where
         Ok(Exported {
             data: builder.finish()?,
             metadata: MatrixMetadata {
+                storage: D::STORAGE,
                 basis: args.basis,
                 space: (),
                 dimension,
@@ -83,7 +83,7 @@ where
         // Validate every reference even for a zero operator, before allocating output.
         let bound = self.bind(space)?;
         let dimension = space.dim::<S>()?;
-        let factor_count = space.indices().count();
+        let factor_count = space.factor_count();
         let dim_local = if factor_count == 0 {
             None
         } else {
@@ -92,11 +92,12 @@ where
         let mut builder = D::builder(dimension)?;
         for (col, input) in space.basis_states::<S, O, C, _>(args.basis)?.enumerate() {
             let column = input?.act(&bound)?.coordinates(args.basis)?;
-            builder.column(col, into_flat_entries(column))?;
+            builder.column(col, column.into_flat_entries())?;
         }
         Ok(Exported {
             data: builder.finish()?,
             metadata: MatrixMetadata {
+                storage: D::STORAGE,
                 basis: args.basis,
                 space: space.clone(),
                 dimension,

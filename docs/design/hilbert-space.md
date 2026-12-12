@@ -1,32 +1,37 @@
 # Recursive Hilbert spaces
 
-Updated: 2026-11-21
+Updated: 2026-12-12
 
 ## 1. Scope and contract
 
 `HilbertSpace<I>` records factor identities, their order, and ordinary or graded
 tensor grouping. It is independent of local algebra, dimensions, and basis
 choice, allowing the same space structure to support different primitive-typed
-systems.
-
-Core owns generic identity comparison, Hilbert spaces, expressions, and evaluation. Basic issues concrete UUID indices; geometry handles site assignments. Space construction does not require Geometry. Section 9 lists public APIs.
+systems. Space construction does not require geometry; see
+[section 9](#9-public-apis) for the public API.
 
 A space is either a basic factor or an ordered tensor product of child spaces.
 Its grouping is the tree's parenthesization. Construction, enumeration,
 compatibility, and subsystem checks inspect this structure. Explicit
-`flatten()` and `tensor_flatten()` remove one level of grouping. Factor and
-Tensor name private node concepts, while HilbertSpace is the public handle.
+`flatten()` and `tensor_flatten()` remove one level of grouping. `Factor` and
+`Tensor` name private node variants behind the public `HilbertSpace` handle.
 
-Spaces store no local algebra types. S/O/C on expressions enforce appropriate homogeneous composition; sharing space structure does not enable implicit mixing of primitive types.
+Spaces store no local algebra types. Primitive and coefficient type parameters
+(`S`, `O`, `C`) on expressions enforce homogeneous composition; sharing space
+structure does not allow implicit mixing of primitive types.
 
 ## 2. Factors and tensors
 
-`HilbertSpace` is the single public space type. A degree of freedom is its indexed Factor leaf, without a separate Dof object or conversion to a one-factor space. Retain/share leaves for tensor inputs and placement. Local placement requires a basic factor and does not infer one from a tensor. See the public API section for constructors and accessors.
+`HilbertSpace` is the single public space type. A degree of freedom is its
+indexed `Factor` leaf, without a separate degree-of-freedom type or conversion
+to a one-factor space. Leaves are retained and shared for tensor inputs and
+placement. Local placement requires a basic factor and does not infer one from
+a tensor; see [section 9](#9-public-apis) for constructors and accessors.
 
 | Object | Information and role |
 | --- | --- |
-| Factor | An indexed leaf; local dimensions come from query inputs. |
-| Tensor | Ordinary/graded kind and ordered child spaces, which may be factors or tensors. |
+| `Factor` | An indexed leaf; local dimensions come from query inputs. |
+| `Tensor` | Ordinary/graded kind and ordered child spaces, which may be factors or tensors. |
 
 ```text
 Hilbert space
@@ -34,9 +39,15 @@ Hilbert space
 └─ Tensor(tensor kind, ordered child Hilbert spaces)
 ```
 
-`dim::<P>()` applies P's span dimension to each leaf; `dim_with(dim_local)` supplies it explicitly. Tensor dimensions multiply, and an empty tensor has dimension one.
+`dim::<P>()` applies the span dimension of `P: Dimension` to each leaf;
+`dim_with(dim_local)` supplies the local dimension explicitly. Both methods use
+checked exponentiation with the stored factor count. An empty tensor has
+dimension one without querying the primitive dimension.
 
-Total dimension need not fit usize for construction. Dimension queries use checked arithmetic and return `Result<usize, DimensionOverflow>`. Compatibility/subsystems and matrix-free actions, inner products, and traces do not require an integer total dimension.
+Total dimension need not fit `usize` for construction. Dimension queries use
+checked arithmetic and return `Result<usize, DimensionOverflow>`.
+Compatibility, subsystem checks, and matrix-free actions, inner products, and
+traces do not require an integer total dimension.
 
 ```math
 \dim \operatorname{Tensor}(k;\mathcal H_1,\ldots,\mathcal H_n)
@@ -121,7 +132,9 @@ Precision compatibility is separate and checked at operation boundaries under [n
 
 ## 7. Enumeration and immutable sharing
 
-Callers retain constructed leaf or tensor spaces for later action targets or prospective partial-trace selections. Three lazy enumerations inspect existing structure:
+Callers retain constructed leaf or tensor spaces for later action targets or
+future operations such as [partial trace](../future-work/partial-trace.md).
+Three lazy enumerations inspect existing structure:
 
 | Capability | Enumerates | Order and contract |
 | --- | --- | --- |
@@ -129,18 +142,29 @@ Callers retain constructed leaf or tensor spaces for later action targets or pro
 | Leaves | Actual factor handles inside nesting | Borrowed in factor order through `leaves()`; a leaf yields itself, an empty tensor yields nothing. |
 | Indices | Every factor index in the nested tree | Left-to-right factor order; one for a factor, none for an empty tensor. |
 
-Iterators primarily borrow: `children()` reads direct children, `leaves()` all factor handles, and `indices()` all indices. Factors and empty tensors have no direct children. No eager collection is required. Enumeration reads stored grouping regardless of mathematical identifications, without modifying spaces, indices, local structure, or grouping and without expression/basis/matrix expansion. Concrete signatures belong to the implementation API.
+Iterators primarily borrow: `children()` reads direct children, `leaves()` all
+factor handles, and `indices()` all indices (see [section 9](#9-public-apis)).
+Factors and empty tensors have no direct children. No eager collection is
+required. Enumeration reads stored grouping regardless of mathematical
+identifications, without modifying spaces, indices, local structure, or
+grouping and without expression, basis, or matrix expansion.
 
-This inspects existing structure rather than extracting a new subsystem. Callers borrow site-ordered spaces into geometry; connection checks lengths, while models/spaces check all leaf duplicates. See [geometry](geometry.md).
+This inspects existing structure rather than extracting a new subsystem; see
+[geometry](geometry.md) for how site-ordered spaces connect to geometry and
+model construction.
 
 Embedding checks the specified index against ambient basic factors. A tensor
 node shares an immutable table of factor handles and their positions in leaf
 order, sorted by index for binary search. Placement validation and operator
 evaluation use this lookup under the [composite expression contracts](composite-expression.md).
-The public Eq-based membership and subsystem queries still accept indices
+The public `Eq`-based membership and subsystem queries still accept indices
 without an ordering operation.
 
-HilbertSpace shares immutable nodes through Arc with private Factor/Tensor enums. Cloning preserves indices and avoids deep copies. Traversal and final-owner destruction use explicit work stacks rather than depth-proportional recursion. Ordinary compatibility compares leaf sequences; subsystems use ordered subsequences without changing stored trees.
+`HilbertSpace` shares immutable nodes through `Arc`. Cloning preserves indices
+and avoids deep copies. Traversal and final-owner destruction use explicit work
+stacks rather than depth-proportional recursion. Ordinary compatibility compares
+leaf sequences; subsystems use ordered subsequences without changing stored
+trees.
 
 ## 8. Examples and verification
 
@@ -175,7 +199,7 @@ Only spaces identified with an empty tensor are subsystems of an empty tensor. E
 
 Hierarchical evaluation and basic-factor evaluation must agree for the same order and kind. Enumerating factors must not generate full bases, state expressions, or matrices.
 
-H's direct children are `[T_o(a,b),c]` and indices `[Index(a),Index(b),Index(c)]`. A singleton retains one child; an empty tensor has no children/indices. Verify that enumeration preserves identities, order, and grouping.
+`H`'s direct children are `[T_o(a,b), c]` and its indices are `[Index(a), Index(b), Index(c)]`. A singleton retains one child; an empty tensor has no children or indices. Verification checks that enumeration preserves identities, order, and grouping.
 
 ## 9. Public APIs
 
@@ -186,7 +210,9 @@ H's direct children are `[T_o(a,b),c]` and indices `[Index(a),Index(b),Index(c)]
 | `tensor_with(kind, &rhs)`, `tensor(&rhs)`, `tensor_g(&rhs)` | Corresponding binary forms, left factors before right. |
 | `tensor_flatten_with(kind, &rhs)`, `tensor_flatten(&rhs)`, `tensor_flatten_g(&rhs)` | Corresponding binary forms with one-level promotion and the checks of `tensor_with()` for the selected kind. |
 | `kind()`, `effective_kind()` | Stored tensor kind and effective `Option<TensorKind>` after unit/singleton identification. |
-| `factor_index()`, `children()`, `indices()` | Borrow a factor's `Option<&I>`, immediate children, or all leaf indices. |
+| `factor_count()` | Return the number of indexed factors in constant time, excluding unit spaces. |
+| `factor_index()`, `children()` | Borrow a factor's `Option<&I>` or immediate children, including empty sites. |
+| `leaves()`, `indices()` | Borrow factor handles or their indices in tensor order, skipping zero-factor subtrees. |
 | `flatten()` | Promote the children of immediate tensors by one level and preserve leaf order and effective kind. Requires no index comparison or cloning. |
 | `is_compatible_with(&rhs)`, `is_subsystem_of(&ambient)` | Eq-based factor/relative order and effective-kind checks. |
 | `dim::<P>()` | Apply `P: Dimension` per factor; return `Result<usize, DimensionOverflow>`. |
@@ -203,20 +229,23 @@ primitive-typed expressions can therefore use the same space structure.
 
 Specify `TensorKind::{Ordinary, Graded}` at construction. tensor_all/tensor are ordinary and tensor_all_g/tensor_g graded conveniences over explicit-kind constructors. Kinds are not inferred from children/primitives or changed on existing spaces. kind() is None for a factor and the stored kind for tensors including empty/singleton wrappers. unit() stores an ordinary empty tensor and is compatible with `tensor_all_g([])`.
 
-### 9.1. Effective kinds and mixture validation
+### 9.1. Effective kinds and internal lookup tables
 
-Handles retain the effective kind. The factor index supplies the leaf count.
-Let m count nonempty children:
+Handles retain the effective kind, and the factor index supplies the leaf count.
+Let `m` count nonempty children:
 
-1. m=0 is the unit with effective kind None.
-2. m=1 inherits its sole nonempty child's effective kind; the outer kind does not affect compatibility.
-3. m≥2 uses the parent kind, which must match every child with an effective kind.
+1. `m = 0` is the unit with effective kind `None`.
+2. `m = 1` inherits its sole nonempty child's effective kind; the outer kind does not affect compatibility.
+3. `m >= 2` uses the parent kind, which must match every child with an effective kind.
 
-Thus `T_o(E,T_g(a,b))` is allowed while `T_o(a,T_g(b,c))` returns `SpaceError::MixedTensorKinds`. Zero/one-leaf spaces have no effective kind and both rules agree. Multi-factor compatibility, subsystem checks, and evaluation use effective_kind().
+Thus `T_o(E, T_g(a, b))` is allowed while `T_o(a, T_g(b, c))` returns
+`SpaceError::MixedTensorKinds`. Zero- and one-leaf spaces have no effective
+kind and both rules agree. Multi-factor compatibility, subsystem checks, and
+evaluation use `effective_kind()`.
 
 Trees retain child grouping. A tensor with one nonempty child reuses its
 lookup table. A tensor with multiple nonempty children checks effective kinds
-before merging their sorted entries and rejecting repeated IDs. The merge
+before merging their sorted entries and rejecting duplicate indices. The merge
 offsets each child's positions by the preceding children's total leaf count.
 Each branching node owns its combined table, so nested tensors retain the
 tables of their child nodes as well. Traversal and destruction remain

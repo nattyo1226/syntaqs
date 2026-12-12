@@ -2,11 +2,11 @@
 
 use ndarray::{Array1, Array2};
 use ndarray_linalg::{Lapack, Scalar};
-use num_traits::{Float, Zero};
+use num_traits::{Float, One, Zero};
 
 use crate::{
-    AdjointRepresentation, FamilyExpression, LieError, NumericalOptions, OperatorFamily,
-    ToleranceCheck,
+    AdjointRepresentation, FamilyExpression, LieError, NumericalError, NumericalOptions,
+    OperatorFamily, ToleranceCheck,
     numerical::kernels::{RankAnalysis, finite, rank_nullspace},
 };
 
@@ -74,14 +74,20 @@ pub struct CenterSplit<'a, E: FamilyExpression> {
     family: &'a OperatorFamily<E>,
     center: Option<OperatorFamily<E>>,
     complement: Option<OperatorFamily<E>>,
-    center_coordinates: Array2<E::Real>,
-    complement_coordinates: Array2<E::Real>,
-    pub(crate) orthonormal: OrthonormalCoordinates<E::Real>,
-    pub(crate) center_axes: Array2<E::Real>,
-    pub(crate) complement_axes: Array2<E::Real>,
-    diagnostics: ConstraintDiagnostics<E::Real>,
-    centrality: Vec<ToleranceCheck<E::Real>>,
+    analysis: CenterAnalysis<E::Real>,
     options: NumericalOptions<E::Real>,
+}
+
+// Decomposition uses the coordinate split directly. It reconstructs only
+// the compact expressions that it will return.
+pub(crate) struct CenterAnalysis<R> {
+    pub(crate) center_coordinates: Array2<R>,
+    complement_coordinates: Array2<R>,
+    pub(crate) orthonormal: OrthonormalCoordinates<R>,
+    pub(crate) center_axes: Array2<R>,
+    pub(crate) complement_axes: Array2<R>,
+    pub(crate) diagnostics: ConstraintDiagnostics<R>,
+    centrality: Vec<ToleranceCheck<R>>,
 }
 
 impl<'a, E: FamilyExpression> CenterSplit<'a, E> {
@@ -99,27 +105,27 @@ impl<'a, E: FamilyExpression> CenterSplit<'a, E> {
     }
     /// HS-orthonormal center columns in original family coordinates, shape `(n,z)`.
     pub fn center_coordinates(&self) -> &Array2<E::Real> {
-        &self.center_coordinates
+        &self.analysis.center_coordinates
     }
     /// HS-orthonormal complementary columns in original coordinates, shape `(n,n-z)`.
     pub fn complement_coordinates(&self) -> &Array2<E::Real> {
-        &self.complement_coordinates
+        &self.analysis.complement_coordinates
     }
     /// `U` taking internal orthonormal coordinates to original coordinates.
     pub fn orthonormal_transform(&self) -> &Array2<E::Real> {
-        &self.orthonormal.forward
+        &self.analysis.orthonormal.forward
     }
     /// `U^-1=U^T G`, taking original coordinates to internal orthonormal coordinates.
     pub fn inverse_orthonormal_transform(&self) -> &Array2<E::Real> {
-        &self.orthonormal.inverse
+        &self.analysis.orthonormal.inverse
     }
     /// Common-kernel SVD diagnostics in the internal orthonormal family.
     pub fn diagnostics(&self) -> &ConstraintDiagnostics<E::Real> {
-        &self.diagnostics
+        &self.analysis.diagnostics
     }
     /// Common-kernel checks of center columns against the original adjoint matrices.
     pub fn centrality(&self) -> &[ToleranceCheck<E::Real>] {
-        &self.centrality
+        &self.analysis.centrality
     }
     /// Settings retained from the source adjoint representation.
     pub fn options(&self) -> &NumericalOptions<E::Real> {
@@ -165,6 +171,24 @@ where
     Ok(checks)
 }
 
+fn zero_diagnostics<R: Float + num_traits::FromPrimitive>(
+    (rows, columns): (usize, usize),
+    options: &NumericalOptions<R>,
+) -> Result<ConstraintDiagnostics<R>, NumericalError>
+where
+    NumericalOptions<R>: Default,
+{
+    Ok(ConstraintDiagnostics {
+        rows,
+        columns,
+        rank: 0,
+        relative_cutoff: options.rank_cutoff(rows, columns)?,
+        threshold: R::zero(),
+        singular_values: Array1::zeros(rows.min(columns)),
+        residuals: vec![options.residual.check(R::zero(), R::zero())?; columns],
+    })
+}
+
 /// Builds diagnostics for the constraints supplied to the rank analysis.
 pub(crate) fn diagnostics<R>(
     constraints: &Array2<R>,
@@ -176,12 +200,10 @@ where
     R: Float + Scalar<Real = R> + Lapack,
     NumericalOptions<R>: Default,
 {
-    let residuals = if analysis.input_is_zero() {
-        let check = options.residual.check(R::zero(), R::zero())?;
-        vec![check; analysis.nullspace.ncols()]
-    } else {
-        constraint_checks(constraints, &analysis.nullspace, options, operation)?
-    };
+    if analysis.input_is_zero() {
+        return Ok(zero_diagnostics(constraints.dim(), options)?);
+    }
+    let residuals = constraint_checks(constraints, &analysis.nullspace, options, operation)?;
     Ok(ConstraintDiagnostics {
         rows: constraints.nrows(),
         columns: constraints.ncols(),
@@ -199,10 +221,32 @@ pub(crate) fn adjoint_kernel<R: Float>(matrices: &[Array2<R>], n: usize) -> Arra
     })
 }
 
-fn commutant_constraints<R: Float>(matrices: &[Array2<R>], n: usize) -> Array2<R> {
+fn commutant_shape(count: usize, n: usize) -> Result<(usize, usize), NumericalError> {
+    let overflow = NumericalError::Shape("adjoint commutant dimensions overflow");
+    let Some(columns) = n.checked_mul(n) else {
+        return Err(overflow);
+    };
+    let rows = count.checked_mul(columns).ok_or(overflow)?;
+    Ok((rows, columns))
+}
+
+fn commutant_constraints<R: Float>(
+    matrices: &[Array2<R>],
+    n: usize,
+) -> Result<Array2<R>, NumericalError> {
+    let (rows, columns) = commutant_shape(matrices.len(), n)?;
+    if rows
+        .checked_mul(columns)
+        .and_then(|size| size.checked_mul(size_of::<R>()))
+        .is_none_or(|bytes| bytes > isize::MAX as usize)
+    {
+        return Err(NumericalError::Shape(
+            "adjoint commutant constraints too large",
+        ));
+    }
     // Rows (generator,k,l), unknowns C[a,b] in row-major order.
     // (CA-AC)[k,l] = sum_b C[k,b] A[b,l] - sum_a A[k,a] C[a,l].
-    let mut result = Array2::zeros((matrices.len() * n * n, n * n));
+    let mut result = Array2::zeros((rows, columns));
     for (i, matrix) in matrices.iter().enumerate() {
         for k in 0..n {
             for l in 0..n {
@@ -214,7 +258,7 @@ fn commutant_constraints<R: Float>(matrices: &[Array2<R>], n: usize) -> Array2<R
             }
         }
     }
-    result
+    Ok(result)
 }
 
 pub(crate) struct OrthonormalCoordinates<R> {
@@ -231,9 +275,10 @@ where
 {
     let family = adjoint.family();
     let gram = family.gram(adjoint.options())?;
-    let forward = gram.orthogonal_transform_matrix(true)?;
+    let spectrum = gram.checked_spectrum()?;
+    let (forward, real) = spectrum.into_transform(true);
     finite(forward.iter().copied())?;
-    let inverse = forward.t().dot(&gram.real_matrix());
+    let inverse = forward.t().dot(&real);
     let n = family.len();
     let mut adjoints = Vec::new();
     for j in 0..n {
@@ -252,6 +297,47 @@ where
         inverse,
         adjoints,
     })
+}
+
+fn check_split<E: FamilyExpression>(
+    center: Option<&OperatorFamily<E>>,
+    complement: Option<&OperatorFamily<E>>,
+    options: &NumericalOptions<E::Real>,
+) -> Result<(), LieError<E::Real>>
+where
+    NumericalOptions<E::Real>: Default,
+{
+    let mut defect = E::Real::zero();
+    let mut scale = E::Real::zero();
+    for (index, part) in [center, complement].into_iter().enumerate() {
+        if let Some(family) = part {
+            let check =
+                family.require_basis(options, true, "center split orthonormality", index)?;
+            defect = defect.hypot(check.measured);
+            scale = scale.hypot(check.scale);
+        }
+    }
+    // Complete the joint Gram defect without reevaluating either diagonal block.
+    if let (Some(z), Some(s)) = (center, complement) {
+        for (left, right) in [(z, s), (s, z)] {
+            for a in left.iter() {
+                for b in right.iter() {
+                    let value = a.hs_in(b, left.context())?;
+                    finite([value.re, value.im])?;
+                    defect = defect.hypot(value.re).hypot(value.im);
+                }
+            }
+        }
+        let check = options.residual.check(defect, scale)?;
+        if !check.passed() {
+            return Err(LieError::ConstraintResidual {
+                operation: "joint center and complement orthonormality",
+                index: 0,
+                check,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn reconstruct_component<E: FamilyExpression>(
@@ -278,7 +364,26 @@ where
     /// residual tolerance. A valid nullspace is not treated as a singular basis.
     pub fn commutant(&self) -> Result<AdjointCommutant<'a, E>, LieError<E::Real>> {
         let n = self.family().len();
-        let constraints = commutant_constraints(self.matrices(), n);
+        // Only exact zeros imply a zero residual for every matrix unit.
+        // A numerical rank of zero alone does not justify skipping the checks.
+        if self.matrices().iter().flatten().all(Zero::is_zero) {
+            let shape = commutant_shape(self.matrices().len(), n)?;
+            let diagnostics = zero_diagnostics(shape, self.options())?;
+            let matrices = (0..diagnostics.columns)
+                .map(|index| {
+                    let mut unit = Array2::zeros((n, n));
+                    unit[(index / n, index % n)] = E::Real::one();
+                    unit
+                })
+                .collect();
+            return Ok(AdjointCommutant {
+                family: self.family(),
+                matrices,
+                diagnostics,
+                options: *self.options(),
+            });
+        }
+        let constraints = commutant_constraints(self.matrices(), n)?;
         let analysis = rank_nullspace(&constraints, self.options())?;
         let diagnostics =
             diagnostics(&constraints, &analysis, self.options(), "adjoint commutant")?;
@@ -300,6 +405,20 @@ where
     /// The common-kernel SVD runs in internal HS-orthonormal coordinates and
     /// retains its complementary right singular vectors for the direct sum.
     pub fn center(&self) -> Result<CenterSplit<'a, E>, LieError<E::Real>> {
+        let analysis = self.center_analysis()?;
+        let center = reconstruct_component(self.family(), &analysis.center_coordinates)?;
+        let complement = reconstruct_component(self.family(), &analysis.complement_coordinates)?;
+        check_split(center.as_ref(), complement.as_ref(), self.options())?;
+        Ok(CenterSplit {
+            family: self.family(),
+            center,
+            complement,
+            analysis,
+            options: *self.options(),
+        })
+    }
+
+    pub(crate) fn center_analysis(&self) -> Result<CenterAnalysis<E::Real>, LieError<E::Real>> {
         let n = self.family().len();
         let orthonormal = orthonormal_coordinates(self)?;
         let constraints = adjoint_kernel(&orthonormal.adjoints, n);
@@ -324,12 +443,7 @@ where
             self.options(),
             "original adjoint center",
         )?;
-        let center = reconstruct_component(self.family(), &center_coordinates)?;
-        let complement = reconstruct_component(self.family(), &complement_coordinates)?;
-        Ok(CenterSplit {
-            family: self.family(),
-            center,
-            complement,
+        Ok(CenterAnalysis {
             center_coordinates,
             complement_coordinates,
             orthonormal,
@@ -337,7 +451,6 @@ where
             complement_axes: analysis.complement,
             diagnostics,
             centrality,
-            options: *self.options(),
         })
     }
 }

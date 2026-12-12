@@ -1,6 +1,6 @@
 # Numerical accuracy and expression evaluation improvements
 
-Updated: 2026-11-21
+Updated: 2026-12-12
 
 The aim is to reduce expression-contraction cancellation and query overhead
 while preserving exact-zero rules, small nonzero values, and factored structure.
@@ -13,12 +13,12 @@ in [verification](../design/verification.md).
 ## 1. Lie residual accuracy
 
 Investigate reducing cancellation in projection, closure, and Hermiticity
-residuals for nonorthonormal operator expressions. HS evaluation collects
-matching natural terms exactly. Strict tolerances can still reject some
-mathematically valid families. Any improvement must preserve small positive
-residuals, avoid tolerance-based coefficient pruning, and retain factored local
-sums without global Cartesian expansion. No additional accuracy guarantee or
-specific replacement algorithm is adopted. See the
+residuals for non-orthonormal operator expressions. Hilbert–Schmidt (HS)
+evaluation collects matching natural terms exactly. Strict tolerances can still
+reject some mathematically valid families. Any improvement must preserve small
+positive residuals, avoid tolerance-based coefficient pruning, and retain
+factored local sums without global Cartesian expansion. No additional accuracy
+guarantee or specific replacement algorithm is adopted. See the
 [current numerical contract](../design/lie.md#3-projection-and-numerical-scales)
 and [verification limits](../design/verification.md#3-ci-and-verification-limits).
 
@@ -49,19 +49,26 @@ can dominate a single local action or a small factored norm, even when term
 collection prevents explosive growth during repeated actions. Investigate
 reducing context initialization and allocation,
 and avoiding repeated preparation within one query. Preserve action-free
-collection, first-occurrence order, nonreflexive PartialEq behavior, minimal
+collection, first-occurrence order, nonreflexive `PartialEq` behavior, minimal
 public bounds, and retained products of sums. A persistent normalized marker or
 cross-query cache is not adopted; either would require an explicit validity and
 ownership design. Distinct terms and intrinsically large coordinate output remain
 separate costs.
+
+[State sum matching](../design/composite-expression.md#114-natural-state-collection-between-actions)
+limits weight comparisons to candidates with identical ordered child shapes.
+Many distinct weight vectors in one such group can still require a quadratic
+number of candidate comparisons. Measure this case separately from a single
+wide sum. Include vectors whose differing positions vary, since the evaluator
+tries the last mismatch first. Keep the existing `PartialEq` contract.
 
 Product actions stop on exact zero, and local actions visit only affected tensor
 children. For graded Hubbard action on the vacuum, measure the work in each
 branch up to the point where it vanishes. For repeated Hamiltonian action on
 nonzero states, measure intermediate allocations and test whether adjacent
 applications can reuse state shapes. Preserve exact-zero semantics and the order
-of graded actions.
-[State evaluation](../../crates/syntaqs-core/src/evaluate/composite.rs)
+of graded actions; see
+[state evaluation](../../crates/syntaqs-core/src/evaluate/composite.rs).
 
 ## 4. Expression management and reuse
 
@@ -84,20 +91,21 @@ before considering changes to primitive bounds.
 
 Consider approximate component pruning as explicit postprocessing with a
 caller-selected basis, tolerance, and application point. In a
-dimension-normalized HS orthonormal basis, discarded `δA=Σμ δaμ Bμ` has squared
-error `||δA||²=Σμ |δaμ|²`. This formula does not apply unchanged to
+dimension-normalized HS orthonormal basis, discarded `δA = Σ_μ δa_μ B_μ` has
+squared error `‖δA‖² = Σ_μ |δa_μ|²`. This formula does not apply unchanged to
 non-orthonormal bases. Current evaluation, coordinates, and export must not
-silently prune components.
+silently prune components (see [numerics](../design/numerics.md)).
 
 ## 6. Ambient-space setup in operator evaluation
 
 Operator blocks keep spectator identities implicit through collection,
 reconstruction, and normalized HS contraction. Collection still gathers
-the ambient leaves to reconstruct explicit placements, and HS allocates
-its component table using the full ambient factor count.
-[Block evaluation](../design/composite-expression.md#117-operator-block-evaluation),
-[collection](../../crates/syntaqs-core/src/evaluate/collect.rs#L100),
-[HS alignment](../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L98).
+the ambient leaves to reconstruct explicit placements (`collect_terms_in` in
+[collect.rs](../../crates/syntaqs-core/src/evaluate/collect.rs)), and HS
+allocates its component table using the full ambient factor count
+(`aligned_groups` in
+[contraction.rs](../../crates/syntaqs-core/src/evaluate/operator/contraction.rs));
+see [block evaluation](../design/composite-expression.md#117-operator-block-evaluation).
 
 Measure the leaf gathering and factor alignment separately on a fixed
 two-site operator with a growing ambient space. If setup becomes material,
@@ -108,16 +116,16 @@ factor, and the identity contribution to normalized HS.
 
 ## 7. Setup cost in small operator basis queries
 
-The operator evaluator builds primitive tables, term maps, and support vectors
-before basis conversion. Coordinate queries for first-order Heisenberg sums
-at 4–16 sites became slower when block evaluation was introduced. Small
-Cartesian BLBQ queries now request more bytes, most of them during block
-evaluation. Investigate lighter storage and fewer temporary collections when
-blocks contain few terms. Use the small sums, a large lattice, and a factored
-gate followed by its inverse as complementary controls. Measure requested
-bytes as well as time. Preserve block-local cancellation and graded factor
-order.
-[Operator evaluator](../../crates/syntaqs-core/src/evaluate/operator.rs)
+The [operator evaluator](../../crates/syntaqs-core/src/evaluate/operator.rs)
+builds primitive tables, term maps, and support vectors before basis
+conversion. Coordinate queries for small first-order Heisenberg sums (4–16
+sites) and small Cartesian BLBQ queries incur noticeable setup and allocation
+overhead during block evaluation (see
+[core evaluation performance](../decisions/core-evaluation-performance.md#follow-up-performance-baseline)).
+Investigate lighter storage and fewer temporary collections when blocks contain
+few terms, using small sums, a large lattice, and a factored gate followed by
+its inverse as complementary controls. Measure requested bytes as well as time,
+preserving block-local cancellation and graded factor order.
 
 ## 8. Storage for coordinates with dense support
 
@@ -127,23 +135,24 @@ per key. Compare compact key storage or streaming with the sparse map, using
 a sparse GHZ input as a control. Measure both per-entry storage and the cost
 of aggregating overlapping contributions. Preserve factor order, block
 correlations, and access to sparse coordinates when the full dimension
-exceeds `usize`.
-[Coordinate contract](../design/basis.md#72-coordinate-interpretation-and-indices)
+exceeds `usize` (see the
+[coordinate contract](../design/basis.md#72-coordinate-interpretation-and-indices)).
 
 ## 9. Extreme coefficients in composite Hilbert–Schmidt products
 
 Let `Sp` be the spin-1/2 raising operator. With `Complex<f64>`, place
 `1e308·Sp + 1e308·Sp − 1e308·Sp` and `Sp` on the same factor of a
-two-factor ordinary space.
-The normalized inner product is `5e307 + 0i`. In the performance review,
-Stage 0 (`49e9fc5`) and the local `hs_inner_product()` returned that value.
-The composite `hs_inner_product_in()` at `20ea94f` returned `NaN + NaN i`.
-The shared evaluator overflowed while adding the first two coefficients
-before contraction applied the normalized overlap of `0.5`.
-[Coefficient collection](../../crates/syntaqs-core/src/evaluate/operator.rs)
+two-factor ordinary space. The normalized inner product is `5e307 + 0i`, which
+local `hs_inner_product()` returns, whereas composite `hs_inner_product_in()`
+currently returns `NaN + NaN i` because the shared evaluator overflows while
+summing the first two coefficients during
+[coefficient collection](../../crates/syntaqs-core/src/evaluate/operator.rs)
+before contraction applies the normalized overlap of `0.5`.
 
-This regression has low priority because the reproduced case combines
-coefficients near the `f64` limit with cancellation. Changing when the
+The [scaled accumulator](../design/numerics.md#42-limits) protects the
+contraction after collection. It cannot recover a weight that overflowed
+during collection. This regression has low priority because the
+reproduced case combines coefficients near the `f64` limit with cancellation. Changing when the
 shared evaluator combines coefficients could affect the performance of typical
 Hilbert–Schmidt queries. Revisit the fix if the failure occurs in a real
 workload.

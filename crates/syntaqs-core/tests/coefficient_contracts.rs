@@ -59,6 +59,16 @@ fn opaque_whole_coefficients_move_through_map_and_shared_local_and_composite_syn
 // deliberately absent: scalar quotients do not need a real projection.
 #[derive(Clone, PartialEq)]
 struct Weight(f64);
+impl syntaqs_core::coefficient::accumulate::Accumulate for Weight {
+    type Accumulator = Self;
+    fn into_accumulator(self) -> Self {
+        self
+    }
+    fn from_accumulator(value: Self) -> Self {
+        value
+    }
+}
+
 impl Add for Weight {
     type Output = Self;
     fn add(self, rhs: Self) -> Self {

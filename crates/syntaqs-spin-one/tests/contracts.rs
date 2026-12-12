@@ -159,13 +159,13 @@ fn spin_relations<T: Real>() {
         let comm = (a.clone() * b) - (b.clone() * a);
         values::<T>(
             &local_value(&comm),
-            &local_value(&result.scaled(c::<T>(0., (3.0_f64 / 2.0).sqrt()))),
+            &local_value(&result.scaled(c::<T>(0., 1.))),
         );
     }
     for (ladder, sign) in [(&p, 1.), (&m, -1.)] {
         values::<T>(
             &local_value(&((z.clone() * ladder) - (ladder.clone() * &z))),
-            &local_value(&ladder.scaled(c::<T>(sign * (3.0_f64 / 2.0).sqrt(), 0.))),
+            &local_value(&ladder.scaled(c::<T>(sign, 0.))),
         );
         values::<T>(
             &local_value(&((ladder.clone() * ladder).clone() * ladder)),
@@ -174,30 +174,33 @@ fn spin_relations<T: Real>() {
     }
     values::<T>(
         &local_value(&((p.clone() * &m) - (m.clone() * &p))),
-        &scale(&matrix(O::Sz), (2.0 * (3.0_f64 / 2.0).sqrt()).into()),
+        &scale(&matrix(O::Sz), 2.0.into()),
     );
-    values::<T>(
-        &local_value(&((x.clone() * &x) + (y.clone() * &y) + (z.clone() * &z))),
-        &scale(&matrix(O::I), 3.0.into()),
-    );
+    let casimir = (&x * &x) + (&y * &y) + (&z * &z);
+    let ladder_casimir = ((&p * &m) + (&m * &p)).scaled(c::<T>(0.5, 0.)) + (&z * &z);
+    let expected = scale(&matrix(O::I), 2.0.into());
+    values::<T>(&local_value(&casimir), &expected);
+    values::<T>(&local_value(&ladder_casimir), &expected);
     values::<T>(
         &local_value(&(z.clone() * &z)),
-        &local_value(&(op(O::I) + q0.scaled(c::<T>(1. / 2_f64.sqrt(), 0.)))),
+        &local_value(
+            &(op(O::I).scaled(c::<T>(2. / 3., 0.)) + q0.scaled(c::<T>(1. / 3_f64.sqrt(), 0.))),
+        ),
     );
     for a in [&x, &y, &z] {
-        close::<T>(to64((a.clone() * a).trace()), 3.0.into());
+        close::<T>(to64((a.clone() * a).trace()), 2.0.into());
     }
     for (input, output) in [(O::Sp, O::Q2p), (O::Sm, O::Q2m)] {
         let squared = <O as Product<Complex<T>>>::product(&input, &input);
         assert_eq!(squared.len(), 1);
         let term = squared.into_iter().next().unwrap();
         assert_eq!(term.operand, output);
-        close::<T>(to64(term.coefficient), (3.0_f64 / 2.0).sqrt().into());
+        close::<T>(to64(term.coefficient), 1.0.into());
     }
     for (a, sign) in [(O::Q1p, 1.), (O::Q1m, -1.), (O::Q2p, 2.), (O::Q2m, -2.)] {
         values::<T>(
             &local_value(&((z.clone() * &op(a)) - (op(a).clone() * &z))),
-            &scale(&matrix(a), (sign * (3.0_f64 / 2.0).sqrt()).into()),
+            &scale(&matrix(a), sign.into()),
         );
     }
 }
@@ -244,8 +247,18 @@ fn bases<T: Real>() {
             }
         }
     }
-    check::<T, _>(CartesianBasis, CART, [1.; 9]);
-    check::<T, _>(LadderBasis, LADDER, [1., 2., 2., 1., 1., 2., 2., 2., 2.]);
+    let hermitian = 2. / 3.;
+    let ladder = 4. / 3.;
+    let mut cartesian_norms = [hermitian; 9];
+    cartesian_norms[0] = 1.;
+    check::<T, _>(CartesianBasis, CART, cartesian_norms);
+    check::<T, _>(
+        LadderBasis,
+        LADDER,
+        [
+            1., ladder, ladder, hermitian, hermitian, ladder, ladder, ladder, ladder,
+        ],
+    );
     let states: Vec<_> = SzBasis.elements().collect();
     assert_eq!(states, STATES);
     for (i, s) in STATES.into_iter().enumerate() {

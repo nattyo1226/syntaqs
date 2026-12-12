@@ -38,8 +38,6 @@ use crate::{ExpressionError, Identity, Term};
 #[derive(Debug)]
 pub struct LocalState<S, O, C> {
     pub(crate) root: Option<Arc<StateNode<S, O, C>>>,
-    // Records action presence only, not whether state terms are collected.
-    pub(crate) has_action: bool,
 }
 
 /// A shared local operator over primitive O and coefficient C.
@@ -60,7 +58,7 @@ pub struct LocalOperator<O, C> {
 
 #[derive(Debug)]
 pub(crate) enum StateNode<S, O, C> {
-    Primitive(S),
+    Primitive(Arc<S>),
     Scale(ScaleExpr<LocalState<S, O, C>, C>),
     Sum(Operands<LocalState<S, O, C>>),
     Act(ActExpr<LocalState<S, O, C>, LocalOperator<O, C>>),
@@ -68,7 +66,7 @@ pub(crate) enum StateNode<S, O, C> {
 
 #[derive(Debug)]
 pub(crate) enum OperatorNode<O, C> {
-    Primitive(O),
+    Primitive(Arc<O>),
     Scale(ScaleExpr<LocalOperator<O, C>, C>),
     Sum(Operands<LocalOperator<O, C>>),
     Product(Operands<LocalOperator<O, C>>),
@@ -79,7 +77,6 @@ impl<S, O, C> Clone for LocalState<S, O, C> {
     fn clone(&self) -> Self {
         Self {
             root: self.root.clone(),
-            has_action: self.has_action,
         }
     }
 }
@@ -92,19 +89,9 @@ impl<O, C> Clone for LocalOperator<O, C> {
 }
 
 impl<S, O, C> LocalState<S, O, C> {
-    pub(crate) fn has_pending_action(&self) -> bool {
-        self.has_action
-    }
     pub(crate) fn new(node: StateNode<S, O, C>) -> Self {
-        let has_action = match &node {
-            StateNode::Primitive(_) => false,
-            StateNode::Scale(s) => s.operand.has_action,
-            StateNode::Sum(s) => s.iter().any(|s| s.has_action),
-            StateNode::Act(_) => true,
-        };
         Self {
             root: Some(Arc::new(node)),
-            has_action,
         }
     }
     pub(crate) fn node(&self) -> &StateNode<S, O, C> {
@@ -113,6 +100,9 @@ impl<S, O, C> LocalState<S, O, C> {
 
     /// Stores a primitive without generating a coefficient or running a rule.
     pub fn primitive(primitive: S) -> Self {
+        Self::from_shared(Arc::new(primitive))
+    }
+    pub(crate) fn from_shared(primitive: Arc<S>) -> Self {
         Self::new(StateNode::Primitive(primitive))
     }
     /// Constructs the empty sum, without numeric bounds.
@@ -179,6 +169,9 @@ impl<O, C> LocalOperator<O, C> {
     }
     /// Stores a primitive without generating a coefficient or running a rule.
     pub fn primitive(primitive: O) -> Self {
+        Self::from_shared(Arc::new(primitive))
+    }
+    pub(crate) fn from_shared(primitive: Arc<O>) -> Self {
         Self::new(OperatorNode::Primitive(primitive))
     }
     /// Constructs the empty sum, without numeric bounds.
@@ -346,7 +339,7 @@ impl<O, C> Drop for LocalOperator<O, C> {
 
 impl<O: Identity, C> Identity for OperatorNode<O, C> {
     fn identity() -> Self {
-        Self::Primitive(O::identity())
+        Self::Primitive(Arc::new(O::identity()))
     }
 }
 
