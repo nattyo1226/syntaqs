@@ -4,22 +4,22 @@ use num_complex::Complex;
 use syntaqs_core::{
     expression::composite::Operator, expression::local::LocalOperator, space::HilbertSpace,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
 macro_rules! precision_tests {
     ($module:ident,$real:ty) => {
         mod $module {
             use super::*;
             type R = $real;
-            type E = Operator<u8, Pauli, Complex<R>>;
+            type E = Operator<u8, SpinOp, Complex<R>>;
             fn family() -> OperatorFamily<E> {
                 let a = HilbertSpace::factor(0u8);
                 let b = HilbertSpace::factor(1u8);
                 let space = HilbertSpace::tensor_all([a.clone(), b.clone()]).unwrap();
                 OperatorFamily::new_in(
                     [a, b].iter().flat_map(|factor| {
-                        [Pauli::Sx, Pauli::Sy, Pauli::Sz]
-                            .map(|p| LocalOperator::primitive(p).at(factor).unwrap())
+                        [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
+                            .map(|p| LocalOperator::primitive(p).scaled(2.).at(factor).unwrap())
                     }),
                     &space,
                 )

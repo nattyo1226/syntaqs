@@ -61,8 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("(Sx + Sy)[a] acting on GHZ: {acted_ghz}");
     println!("(Sx + Sy)[a] acting on GHZ (multiline):\n{acted_ghz:#}");
 
-    // Four-site open Heisenberg chain with a transverse field. Sx/Sy/Sz are
-    // Pauli matrices: H = -(1/4) sum_<i,j> S_i . S_j - 0.2 sum_i Sx_i.
+    // Four-site open Heisenberg chain with H = -sum_<i,j> S_i · S_j - 0.4 sum_i Sx_i.
     let chain = Chain::new(4, Boundary::Open);
     let factors: Vec<_> = (0..chain.num_sites())
         .map(|site| HilbertSpace::factor(Tag::new(format!("s{site}"))))
@@ -74,7 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .iter()
             .map(|factor| Spin::operator(O::Sx).at(factor)),
     )?
-    .scaled(-0.2);
+    .scaled(-0.4);
     let hamiltonian = Spin::operator_sum([exchange, field])?.bind(&space)?;
     println!("\n4-site open Heisenberg chain + transverse field:");
     println!("H = {hamiltonian}");

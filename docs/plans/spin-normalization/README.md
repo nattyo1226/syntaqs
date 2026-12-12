@@ -191,15 +191,17 @@ conventions. Record the coefficient migration for downstream consumers.
   cover exact fractional spin-half actions and construction with conversion,
   negation, and cloning of coefficients. The BLBQ coordinate test checks the
   constant term and both exchange coefficients.
-- [ ] Migrate consumers and compare models against the existing independent
+- [x] Migrate consumers and compare models against the existing independent
   physical matrices. Exercise open and periodic boundaries, multi-factor
   sites, empty spaces, and zero couplings. Confirm `heisenberg(J)` equals
   `xyz(J,J,J)` and `blbq(J,0)` equals `heisenberg(J)`. Check the open
   spin-half Néel expectation `J(L−1)/4` for `L ≥ 1` and the two-spin BLBQ
   energies `2J−4K`, `J−K`, and `−J−K` for total spin 0, 1, and 2.
-  The all-feature workspace run passed the spin chain suite and reported 12
-  failing targets in the Pauli and geometry examples, export tests, Lie tests
-  and doctests, and shared integration tests that use spin-half primitives.
+  The all-feature workspace tests and doctests passed, including the 12
+  targets that failed after changing the spin primitives. Pauli-string and
+  geometry tests passed with example default features disabled. The
+  `pauli_strings`, `two_spins`, `spin_one`, `lie_algebra`, and
+  `expression_formatting` binaries ran successfully with all features.
   [Spin-half model references](../../../examples/tests/chain.rs),
   [spin-one model references](../../../crates/syntaqs-spin-one/tests/models.rs).
 - [ ] Update the permanent documentation and migration examples. Run the

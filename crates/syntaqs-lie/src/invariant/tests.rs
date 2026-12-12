@@ -2,14 +2,14 @@ use super::*;
 use ndarray::array;
 use num_complex::Complex;
 use syntaqs_core::expression::local::LocalOperator;
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
 macro_rules! precision_tests {
     ($module:ident,$real:ty) => {
         mod $module {
             use super::*;
             type R = $real;
-            type Op = LocalOperator<Pauli, Complex<R>>;
+            type Op = LocalOperator<SpinOp, Complex<R>>;
             fn check_matrix(a: &Array2<R>, b: &Array2<R>) {
                 assert_eq!(a.dim(), b.dim());
                 for (&x, &y) in a.iter().zip(b) {
@@ -91,9 +91,9 @@ macro_rules! precision_tests {
             #[test]
             fn orthonormal_adjoint_coordinates_match_independent_transformation() {
                 let original = OperatorFamily::new([
-                    Op::primitive(Pauli::Sx),
-                    Op::primitive(Pauli::Sy),
-                    Op::primitive(Pauli::Sz),
+                    Op::primitive(SpinOp::Sx).scaled(2.),
+                    Op::primitive(SpinOp::Sy).scaled(2.),
+                    Op::primitive(SpinOp::Sz).scaled(2.),
                     Op::identity(),
                 ])
                 .unwrap();

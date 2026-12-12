@@ -11,7 +11,7 @@ use syntaqs_lie::{
     decomposition::LieDecomposition, family::OperatorFamily, numerical::error::NumericalError,
     numerical::options::NumericalOptions,
 };
-use syntaqs_spin_half::operator::SpinHalfOperator as Pauli;
+use syntaqs_spin_half::operator::SpinHalfOperator as SpinOp;
 
 macro_rules! precision_tests {
     ($module:ident,$real:ty) => {
@@ -19,8 +19,8 @@ macro_rules! precision_tests {
             use super::*;
             type R = $real;
             type C = Complex<R>;
-            type Local = LocalOperator<Pauli, C>;
-            type Placed = Operator<u8, Pauli, C>;
+            type Local = LocalOperator<SpinOp, C>;
+            type Placed = Operator<u8, SpinOp, C>;
             fn options() -> NumericalOptions<R> {
                 NumericalOptions::default()
             }
@@ -74,20 +74,14 @@ macro_rules! precision_tests {
                 result
             }
             fn case(kind: u8) -> (OperatorFamily<Placed>, Vec<[usize; 3]>, Vec<usize>) {
-                let factors: Vec<_> = (0..3u8).map(HilbertSpace::factor).collect();
+                let factors = [0u8, 1, 2].map(HilbertSpace::factor);
                 let space = HilbertSpace::tensor_all(factors.iter().cloned()).unwrap();
-                let a: Vec<_> = [Pauli::Sx, Pauli::Sy, Pauli::Sz]
-                    .into_iter()
-                    .map(|p| Local::primitive(p).at(&factors[0]).unwrap())
-                    .collect();
-                let b: Vec<_> = [Pauli::Sx, Pauli::Sy, Pauli::Sz]
-                    .into_iter()
-                    .map(|p| Local::primitive(p).at(&factors[1]).unwrap())
-                    .collect();
-                let c: Vec<_> = [Pauli::Sx, Pauli::Sy, Pauli::Sz]
-                    .into_iter()
-                    .map(|p| Local::primitive(p).at(&factors[2]).unwrap())
-                    .collect();
+                let [a, b, c]: [Vec<_>; 3] = factors.each_ref().map(|factor| {
+                    [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
+                        .into_iter()
+                        .map(|p| Local::primitive(p).scaled(2.).at(factor).unwrap())
+                        .collect()
+                });
                 let (operators, blocks, center) = match kind {
                     0 => (a, vec![[0, 1, 2]], vec![]),
                     1 => (
@@ -468,8 +462,8 @@ macro_rules! precision_tests {
                 invalid_num = numerical;
                 invalid_num.rank_relative = Some(R::NAN);
                 assert!(f.decompose(&invalid_num, &settings).is_err());
-                let x = Local::primitive(Pauli::Sx);
-                let z = Local::primitive(Pauli::Sz);
+                let x = Local::primitive(SpinOp::Sx);
+                let z = Local::primitive(SpinOp::Sz);
                 let nonclosed = OperatorFamily::new([x.clone(), z]).unwrap();
                 assert!(matches!(
                     nonclosed.decompose(&numerical, &settings),
@@ -480,7 +474,7 @@ macro_rules! precision_tests {
                     dependent.decompose(&numerical, &settings),
                     Err(LieError::Numerical(NumericalError::SingularBasis { .. }))
                 ));
-                let nonhermitian = OperatorFamily::new([Local::primitive(Pauli::Sp)]).unwrap();
+                let nonhermitian = OperatorFamily::new([Local::primitive(SpinOp::Sp)]).unwrap();
                 assert!(matches!(
                     nonhermitian.decompose(&numerical, &settings),
                     Err(LieError::NonHermitianElement { .. })
@@ -535,10 +529,10 @@ macro_rules! precision_tests {
                     center.coordinates()[(0, 0)],
                 );
 
-                let paulis = OperatorFamily::new(
-                    [Pauli::Sx, Pauli::Sy, Pauli::Sz, Pauli::I].map(Local::primitive),
-                )
-                .unwrap();
+                let axes = [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
+                    .into_iter()
+                    .map(|p| Local::primitive(p).scaled(2.));
+                let paulis = OperatorFamily::new(axes.chain([Local::identity()])).unwrap();
                 let result = paulis.decompose(&numerical, &settings).unwrap();
                 assert!(result.diagnostics().validation.passed());
                 assert_eq!(result.simple_ideals().len(), 1);

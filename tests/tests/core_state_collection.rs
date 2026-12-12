@@ -13,7 +13,7 @@ fn repeated_actions<T: Real>() {
     type C<T> = Complex<T>;
     let up = LocalState::<S, O, C<T>>::primitive(S::Up);
     let rotation = LocalOperator::primitive(O::I).scaled(c::<T>(0.1f64.cos(), 0.0))
-        + LocalOperator::primitive(O::Sy).scaled(c::<T>(0.0, -0.1f64.sin()));
+        + LocalOperator::primitive(O::Sy).scaled(c::<T>(0.0, -2.0 * 0.1f64.sin()));
     for steps in [1, 8, 32, 128] {
         let mut state = up.clone();
         for _ in 0..steps {
@@ -61,7 +61,7 @@ fn repeated_actions<T: Real>() {
             .map(|(i, op)| {
                 Ok((LocalOperator::<O, C<T>>::primitive(op).at(&sites[i])?
                     * LocalOperator::primitive(op).at(&sites[i + 1])?)?
-                .scaled(c(-0.25, 0.0)))
+                .scaled(c(-1.0, 0.0)))
             }),
     )
     .unwrap()

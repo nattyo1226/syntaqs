@@ -20,11 +20,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         + Spin::state(Ket::Zero).scaled(Complex::new(0.0, 1.0))
         + Spin::state(Ket::Minus);
     let z = Spin::operator(Op::Sz);
-    let c = (3.0_f64 / 2.0).sqrt();
     // Axial and rhombic single-ion anisotropy, plus a transverse field.
-    let h = (z.clone() * &z).scaled(0.4 * (2.0 / 3.0))
-        + Spin::operator(Op::Dxy).scaled(0.2 / c)
-        + Spin::operator(Op::Sx).scaled(0.3 / c);
+    let h = (z.clone() * &z).scaled(0.4)
+        + Spin::operator(Op::Dxy).scaled(0.2)
+        + Spin::operator(Op::Sx).scaled(0.3);
     let energy = psi.expectation(&h);
     assert_close(energy, Complex::new(1.2, 0.0));
     println!("Unnormalized energy: {energy}");
@@ -36,8 +35,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(coordinates.len(), 1);
     for entry in coordinates.flat_entries() {
         let (index, coefficient) = entry?;
-        assert_eq!(index, 7); // Q2p, with coefficient sqrt(3/2).
-        assert_close(*coefficient, Complex::new(c, 0.0));
+        assert_eq!(index, 7); // Q2p = Sp².
+        assert_close(*coefficient, Complex::new(1.0, 0.0));
         println!("Sp²: ladder coordinate {index} = {coefficient}");
     }
     let round = squared.expand(&CartesianBasis)?.expand(&LadderBasis)?;
@@ -50,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Spin::state_tensor_from([Ket::Plus, Ket::Minus], &space)?;
     let zz = Spin::operator_product_from([(Op::Sz, &a), (Op::Sz, &b)])?;
     assert_eq!(state.space().dim::<Ket>()?, 9);
-    assert_close(state.expectation(&zz)?, Complex::new(-1.5, 0.0));
+    assert_close(state.expectation(&zz)?, Complex::new(-1.0, 0.0));
 
     // The model helpers use -J for bilinear coupling, as in spin-half.
     // A two-site periodic chain has one bond, counted once.
