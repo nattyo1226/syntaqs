@@ -18,5 +18,12 @@ MANIFEST
 if test -f Cargo.lock; then cp Cargo.lock "$dir"; fi
 # Reuse the existing test allocator, including its thread-local switch.
 sed '/^use syntaqs_core::{/,/^};/d; /^fn without_allocation/,$d' tests/tests/core_allocation.rs > "$dir/src/main.rs"
-cat "$(dirname "$0")/probe.rs" >> "$dir/src/main.rs"
+here=$(dirname "$0")
+case ${1:-local} in
+    local) cat "$here/probe.rs" ;;
+    workflows)
+        sed '/^fn main()/,$d' "$here/probe.rs"
+        cat "$here/workflows.rs" ;;
+    *) echo 'Usage: sh run.sh [local|workflows]' >&2; exit 2 ;;
+esac >> "$dir/src/main.rs"
 cargo run --release --quiet --manifest-path "$dir/Cargo.toml"

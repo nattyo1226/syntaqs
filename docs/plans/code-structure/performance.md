@@ -65,7 +65,7 @@ The total is `2^(N+1) − 4` primitive products for N ≥ 2.
 - [x] Check analytic traces, primitive product counts, ordered products,
   adjoints, cancellation and extreme weights. Record release measurements
   for the baseline and variant A.
-- [ ] Compare variant B with dedicated primitive handles in a separate step.
+- [x] Implement variant B and [compare primitive handles against variant A](perf-02/comparison.md).
 
 ## [P1] PERF-03 Validate each shared operator node once per space
 

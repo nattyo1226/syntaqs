@@ -1,6 +1,6 @@
 //! Ordinary traces and Hilbert–Schmidt contractions.
 
-use super::{local::OperatorEvaluator, operator::EvaluatedOperator, terms::Leaf};
+use super::{local::OperatorEvaluator, operator::EvaluatedOperator};
 use crate::{
     Adjoint, Conjugate, Divide, ExpressionError, HilbertSpace, Identity, LocalOperator, Operator,
     Product, Trace,
@@ -49,7 +49,7 @@ impl<O, C> LocalOperator<O, C> {
         let mut result = C::zero();
         for (a, x) in left.iter().flat_map(|sum| sum.terms().iter()) {
             for (b, y) in right.iter().flat_map(|sum| sum.terms().iter()) {
-                for term in x.value().product(y.value()) {
+                for term in x.product(y) {
                     if term.coefficient.is_zero() {
                         continue;
                     }

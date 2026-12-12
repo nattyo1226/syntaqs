@@ -12,8 +12,8 @@ The [correctness report](correctness.md) separates one reproducible
 numerical limitation from three defects. The [structure report](structure.md)
 covers eleven responsibility, API and maintenance concerns. The
 [performance report](performance.md) covers eight computational costs.
-PERF-01 and PERF-03 are implemented. [PERF-02 variant A](perf-02/README.md)
-is implemented and measured. The comparison with variant B remains open.
+PERF-01 and PERF-03 are implemented. Both [PERF-02 variants](perf-02/comparison.md)
+have been measured. The working tree contains variant B.
 
 ## Priorities
 

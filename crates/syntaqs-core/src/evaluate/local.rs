@@ -7,18 +7,16 @@ pub(super) use operator::OperatorEvaluator;
 
 use super::{
     ProductAction,
-    terms::{Collected, Leaf, Polynomial},
+    terms::{Collected, Polynomial},
 };
 use crate::expression::local::{LocalOperator, LocalState, OperatorNode, StateNode};
 use crate::{Act, Adjoint, Conjugate, coefficient::conjugate};
 
-pub(super) type Ready<S, O, C> = Collected<LocalState<S, O, C>, C>;
-
-impl<S: PartialEq, O, C: Clone + Zero + One> Ready<S, O, C> {
-    pub(super) fn expression(&self) -> LocalState<S, O, C> {
-        LocalState::sum(self.terms().iter().map(|(c, p)| match c {
-            Some(c) => p.scaled(c.clone()),
-            None => p.clone(),
+impl<S, O, C: Clone> LocalState<S, O, C> {
+    pub(super) fn from_collected(terms: &Collected<S, C>) -> Self {
+        Self::sum(terms.terms().iter().map(|(c, p)| match c {
+            Some(c) => LocalState::from_shared(p.clone()).into_scaled(c.clone()),
+            None => LocalState::from_shared(p.clone()),
         }))
     }
 }
@@ -26,7 +24,7 @@ impl<S: PartialEq, O, C: Clone + Zero + One> Ready<S, O, C> {
 enum StateTask<S, O, C> {
     Evaluate(LocalState<S, O, C>),
     Remember(LocalState<S, O, C>),
-    Apply(Ready<S, O, C>, LocalOperator<O, C>, bool),
+    Apply(Collected<S, C>, LocalOperator<O, C>, bool),
     ThenApply(LocalOperator<O, C>),
     ContinueProduct(ProductAction<LocalOperator<O, C>>),
     Scale(C),
@@ -37,7 +35,7 @@ enum StateTask<S, O, C> {
 
 fn apply_product<S, O, C>(
     tasks: &mut Vec<StateTask<S, O, C>>,
-    state: Ready<S, O, C>,
+    state: Collected<S, C>,
     product: ProductAction<LocalOperator<O, C>>,
 ) {
     let (operand, adjoint, remaining) = product.advance();
@@ -49,7 +47,7 @@ fn apply_product<S, O, C>(
 
 // Keeping the source handle in the memo prevents address reuse, even when this
 // context is reused for several placed local actions in one composite query.
-type Memo<S, O, C> = BTreeMap<*const StateNode<S, O, C>, (LocalState<S, O, C>, Ready<S, O, C>)>;
+type Memo<S, O, C> = BTreeMap<*const StateNode<S, O, C>, (LocalState<S, O, C>, Collected<S, C>)>;
 pub(super) struct Evaluator<S, O, C> {
     memo: Memo<S, O, C>,
 }
@@ -64,24 +62,24 @@ impl<
             memo: BTreeMap::new(),
         }
     }
-    pub(super) fn evaluate(&mut self, state: &LocalState<S, O, C>) -> Ready<S, O, C> {
+    pub(super) fn evaluate(&mut self, state: &LocalState<S, O, C>) -> Collected<S, C> {
         self.run(StateTask::Evaluate(state.clone()))
     }
     pub(super) fn apply(
         &mut self,
-        state: Ready<S, O, C>,
+        state: Collected<S, C>,
         op: LocalOperator<O, C>,
-    ) -> Ready<S, O, C> {
+    ) -> Collected<S, C> {
         if state.terms().is_empty() {
             state
         } else {
             self.run(StateTask::Apply(state, op, false))
         }
     }
-    fn run(&mut self, first: StateTask<S, O, C>) -> Ready<S, O, C> {
+    fn run(&mut self, first: StateTask<S, O, C>) -> Collected<S, C> {
         let mut tasks = vec![first];
-        let mut values: Vec<Ready<S, O, C>> = Vec::new();
-        let mut sums: Vec<Polynomial<LocalState<S, O, C>, C>> = Vec::new();
+        let mut values: Vec<Collected<S, C>> = Vec::new();
+        let mut sums: Vec<Polynomial<S, C>> = Vec::new();
         while let Some(task) = tasks.pop() {
             match task {
                 StateTask::Evaluate(state) => {
@@ -92,7 +90,7 @@ impl<
                     }
                     tasks.push(StateTask::Remember(state.clone()));
                     match state.node() {
-                        StateNode::Primitive(_) => values.push(Ready::primitive(state)),
+                        StateNode::Primitive(p) => values.push(Collected::primitive(p.clone())),
                         StateNode::Scale(s) => {
                             tasks.push(StateTask::Scale(s.coefficient.clone()));
                             tasks.push(StateTask::Evaluate(s.operand.clone()));
@@ -155,9 +153,9 @@ impl<
                     OperatorNode::Primitive(op) => {
                         let mut terms = Vec::new();
                         for (outer, p) in state.terms() {
-                            Ready::add_rule(&mut terms, outer.clone(), p.value().act(op));
+                            Collected::add_rule(&mut terms, outer.clone(), p.act(op));
                         }
-                        values.push(Ready::finish(terms));
+                        values.push(Collected::finish(terms));
                     }
                 },
                 StateTask::Scale(c) => {
@@ -169,7 +167,7 @@ impl<
                     let state = values.pop().unwrap();
                     state.add_to(sums.last_mut().unwrap());
                 }
-                StateTask::SumEnd => values.push(Ready::finish(sums.pop().unwrap())),
+                StateTask::SumEnd => values.push(Collected::finish(sums.pop().unwrap())),
             }
         }
         values.pop().expect("one normalized result")
@@ -177,7 +175,7 @@ impl<
 }
 
 impl<S, O, C> LocalState<S, O, C> {
-    pub(crate) fn evaluated_terms(&self) -> Ready<S, O, C>
+    pub(crate) fn evaluated_terms(&self) -> Collected<S, C>
     where
         C: Clone + Zero + One + Conjugate<Output = C>,
         S: PartialEq + Act<C, Operator = O, Term = S>,
@@ -198,6 +196,6 @@ impl<S, O, C> LocalState<S, O, C> {
         if matches!(self.node(), StateNode::Primitive(_)) {
             return self.clone();
         }
-        self.evaluated_terms().expression()
+        Self::from_collected(&self.evaluated_terms())
     }
 }

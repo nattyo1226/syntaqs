@@ -3,45 +3,7 @@ use alloc::{sync::Arc, vec::Vec};
 use core::ops::Mul;
 use num_traits::{One, Zero};
 
-use crate::{
-    LinearCombination, LocalOperator, LocalState,
-    expression::{
-        local::{OperatorNode, StateNode},
-        parts::Operands,
-    },
-};
-
-pub(crate) trait Leaf: Clone {
-    type Value;
-    fn value(&self) -> &Self::Value;
-    fn from_value(value: Self::Value) -> Self;
-}
-
-impl<S, O, C> Leaf for LocalState<S, O, C> {
-    type Value = S;
-    fn value(&self) -> &S {
-        let StateNode::Primitive(p) = self.node() else {
-            unreachable!("evaluated state primitive")
-        };
-        p
-    }
-    fn from_value(value: S) -> Self {
-        Self::primitive(value)
-    }
-}
-
-impl<O, C> Leaf for LocalOperator<O, C> {
-    type Value = O;
-    fn value(&self) -> &O {
-        let OperatorNode::Primitive(p) = self.node() else {
-            unreachable!("evaluated operator primitive")
-        };
-        p
-    }
-    fn from_value(value: O) -> Self {
-        Self::primitive(value)
-    }
-}
+use crate::{LinearCombination, expression::parts::Operands};
 
 // None preserves the implicit unit without requiring coefficient equality.
 pub(super) fn times<C: Mul<Output = C>>(a: Option<C>, b: Option<C>) -> Option<C> {
@@ -52,34 +14,34 @@ pub(super) fn times<C: Mul<Output = C>>(a: Option<C>, b: Option<C>) -> Option<C>
     }
 }
 
-pub(super) type Polynomial<E, C> = Vec<(Option<C>, E)>;
-pub(crate) struct Collected<E, C>(Arc<Operands<(Option<C>, E)>>);
+type LocalTerm<P, C> = (Option<C>, Arc<P>);
+pub(super) type Polynomial<P, C> = Vec<LocalTerm<P, C>>;
+// The syntax leaf and any reconstructed expressions share the same P.
+// There is no expression handle to inspect when consuming a term.
+pub(crate) struct Collected<P, C>(Arc<Operands<LocalTerm<P, C>>>);
 
-impl<E, C> Clone for Collected<E, C> {
+impl<P, C> Clone for Collected<P, C> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
-impl<E, C> Collected<E, C> {
-    pub(super) fn terms(&self) -> &[(Option<C>, E)] {
+impl<P, C> Collected<P, C> {
+    pub(super) fn terms(&self) -> &[LocalTerm<P, C>] {
         self.0.as_slice()
     }
 }
 
-impl<E: Leaf, C: Clone> Collected<E, C> {
-    pub(crate) fn values(&self) -> impl Iterator<Item = (Option<C>, &E::Value)> {
-        self.0.iter().map(|(c, p)| (c.clone(), p.value()))
+impl<P, C: Clone> Collected<P, C> {
+    pub(crate) fn values(&self) -> impl Iterator<Item = (Option<C>, &P)> {
+        self.0.iter().map(|(c, p)| (c.clone(), p.as_ref()))
     }
-    pub(super) fn primitive(p: E) -> Self {
+    pub(super) fn primitive(p: Arc<P>) -> Self {
         Self(Arc::new(Operands::One((None, p))))
     }
 }
 
-impl<E: Leaf, C: Clone + Zero + One> Collected<E, C>
-where
-    E::Value: PartialEq,
-{
+impl<P: PartialEq, C: Clone + Zero + One> Collected<P, C> {
     pub(super) fn scaled(&self, c: C) -> Self {
         let terms = self
             .0
@@ -91,44 +53,44 @@ where
             .collect();
         Self(Arc::new(terms))
     }
-    pub(super) fn collect(terms: impl IntoIterator<Item = (Option<C>, E)>) -> Self {
+    pub(super) fn collect(terms: impl IntoIterator<Item = LocalTerm<P, C>>) -> Self {
         let mut sum = Vec::new();
         for (c, p) in terms {
             Self::insert(&mut sum, c, p);
         }
         Self::finish(sum)
     }
-    pub(super) fn add_to(&self, sum: &mut Polynomial<E, C>) {
+    pub(super) fn add_to(&self, sum: &mut Polynomial<P, C>) {
         for (c, p) in self.0.iter() {
             Self::insert(sum, c.clone(), p.clone());
         }
     }
     pub(super) fn add_rule(
-        sum: &mut Polynomial<E, C>,
+        sum: &mut Polynomial<P, C>,
         outer: Option<C>,
-        rule: LinearCombination<E::Value, C>,
+        rule: LinearCombination<P, C>,
     ) {
         for term in rule {
             Self::insert(
                 sum,
                 times(outer.clone(), Some(term.coefficient)),
-                E::from_value(term.operand),
+                Arc::new(term.operand),
             );
         }
     }
-    fn insert(sum: &mut Polynomial<E, C>, c: Option<C>, p: E) {
+    fn insert(sum: &mut Polynomial<P, C>, c: Option<C>, p: Arc<P>) {
         if c.as_ref().is_some_and(Zero::is_zero) {
             return;
         }
-        let value = p.value();
-        if let Some((previous, _)) = sum.iter_mut().find(|(_, other)| other.value() == value) {
+        let value = p.as_ref();
+        if let Some((previous, _)) = sum.iter_mut().find(|(_, other)| other.as_ref() == value) {
             *previous = Some(previous.take().unwrap_or_else(C::one) + c.unwrap_or_else(C::one));
         } else {
             sum.push((c, p));
         }
     }
     // Retain cancelled slots until this sum ends to preserve first occurrence.
-    pub(super) fn finish(mut sum: Polynomial<E, C>) -> Self {
+    pub(super) fn finish(mut sum: Polynomial<P, C>) -> Self {
         sum.retain(|(c, _)| !c.as_ref().is_some_and(Zero::is_zero));
         Self(Arc::new(sum.into()))
     }

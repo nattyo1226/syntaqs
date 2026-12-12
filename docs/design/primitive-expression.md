@@ -98,7 +98,11 @@ Local evaluation and explicit basis expansion/coordinates exist; selecting indiv
 ### 3.1. Collected local terms
 
 Local states and operators share an [ordered accumulator](../../crates/syntaqs-core/src/evaluate/terms.rs).
-It stores existing primitive expression handles and optional coefficients.
+Each term stores a shared primitive (`Arc<S>` or `Arc<O>`) and an optional
+coefficient. The syntax leaf and the collected term share the same payload.
+Reconstructing an expression wraps that payload in a new syntax node without
+cloning the primitive. A collected term cannot contain a delayed operation
+in place of its primitive.
 An absent coefficient denotes one. Matching uses primitive `PartialEq`.
 Equal primitives must have the same algebraic meaning. Distinct primitives
 can still be linearly dependent. A nonreflexive primitive stays distinct

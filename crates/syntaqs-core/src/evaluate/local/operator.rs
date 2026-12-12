@@ -8,10 +8,9 @@ use alloc::{
 use core::{marker::PhantomData, ptr};
 use num_traits::{One, Zero};
 
-use super::super::terms::{Collected, Leaf, Polynomial, times};
+use super::super::terms::{Collected, Polynomial, times};
 use crate::{Adjoint, Conjugate, LocalOperator, Product, expression::local::OperatorNode};
 
-type Terms<O, C> = Collected<LocalOperator<O, C>, C>;
 type Key<O, C> = (*const OperatorNode<O, C>, bool);
 
 enum Task<'a, O, C> {
@@ -26,7 +25,7 @@ enum Task<'a, O, C> {
 // Sources outlive the address keys. An adjoint needs a separate result.
 pub(in crate::evaluate) struct OperatorEvaluator<'a, O, C> {
     sources: PhantomData<&'a LocalOperator<O, C>>,
-    memo: BTreeMap<Key<O, C>, Terms<O, C>>,
+    memo: BTreeMap<Key<O, C>, Collected<O, C>>,
     repeated_sums: BTreeSet<*const OperatorNode<O, C>>,
 }
 
@@ -93,7 +92,7 @@ where
         &mut self,
         root: &'a LocalOperator<O, C>,
         adjoint: bool,
-    ) -> Vec<Terms<O, C>> {
+    ) -> Vec<Collected<O, C>> {
         self.addends(root)
             .into_iter()
             .map(|op| self.evaluate(op, adjoint))
@@ -104,13 +103,13 @@ where
         &mut self,
         root: &'a LocalOperator<O, C>,
         adjoint: bool,
-    ) -> Terms<O, C> {
-        if !adjoint && matches!(root.node(), OperatorNode::Primitive(_)) {
-            return Terms::primitive(root.clone());
+    ) -> Collected<O, C> {
+        if let (false, OperatorNode::Primitive(p)) = (adjoint, root.node()) {
+            return Collected::primitive(p.clone());
         }
         let mut tasks = vec![Task::Visit(root, adjoint)];
-        let mut values: Vec<Terms<O, C>> = Vec::new();
-        let mut sums: Vec<Polynomial<LocalOperator<O, C>, C>> = Vec::new();
+        let mut values: Vec<Collected<O, C>> = Vec::new();
+        let mut sums: Vec<Polynomial<O, C>> = Vec::new();
         while let Some(task) = tasks.pop() {
             match task {
                 Task::Visit(op, adj) => {
@@ -125,10 +124,10 @@ where
                     match op.node() {
                         OperatorNode::Primitive(p) if adj => {
                             let mut terms = Vec::new();
-                            Terms::add_rule(&mut terms, None, p.adjoint());
-                            values.push(Terms::finish(terms));
+                            Collected::add_rule(&mut terms, None, p.adjoint());
+                            values.push(Collected::finish(terms));
                         }
-                        OperatorNode::Primitive(_) => values.push(Terms::primitive(op.clone())),
+                        OperatorNode::Primitive(p) => values.push(Collected::primitive(p.clone())),
                         OperatorNode::Adjoint(a) => tasks.push(Task::Visit(&a.operand, !adj)),
                         OperatorNode::Scale(s) => {
                             tasks.push(Task::Scale(if adj {
@@ -165,7 +164,7 @@ where
                     values.push(v.scaled(c));
                 }
                 Task::Merge => values.pop().unwrap().add_to(sums.last_mut().unwrap()),
-                Task::FinishSum => values.push(Terms::finish(sums.pop().unwrap())),
+                Task::FinishSum => values.push(Collected::finish(sums.pop().unwrap())),
                 Task::Multiply(adj) => {
                     let next = values.pop().unwrap();
                     let previous = values.pop().unwrap();
@@ -178,14 +177,14 @@ where
                     let mut result = Vec::new();
                     for (a, x) in left.terms() {
                         for (b, y) in right.terms() {
-                            Terms::add_rule(
+                            Collected::add_rule(
                                 &mut result,
                                 times(a.clone(), b.clone()),
-                                x.value().product(y.value()),
+                                x.product(y),
                             );
                         }
                     }
-                    values.push(Terms::finish(result));
+                    values.push(Collected::finish(result));
                 }
             }
         }
@@ -194,7 +193,7 @@ where
 }
 
 impl<O, C> LocalOperator<O, C> {
-    pub(crate) fn evaluated_terms(&self) -> Terms<O, C>
+    pub(crate) fn evaluated_terms(&self) -> Collected<O, C>
     where
         O: PartialEq + Product<C, Term = O> + Adjoint<C, Term = O>,
         C: Clone + Zero + One + Conjugate<Output = C>,

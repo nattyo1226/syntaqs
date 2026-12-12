@@ -1,15 +1,13 @@
 //! Query-local natural-state shapes. IDs describe syntax, never physical bases.
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
 use core::cmp::Ordering;
 use num_traits::{One, Zero};
 
-use super::{
-    local::Ready as LocalReady,
-    terms::{Leaf, times},
-};
+use super::terms::{Collected, times};
 use crate::{
     HilbertSpace, LocalState,
     expression::composite::{StateExpr, StateNode},
+    expression::local::StateNode as LocalNode,
 };
 
 pub(super) struct Ready<C> {
@@ -64,15 +62,15 @@ impl<I: Ord> Clone for Key<I> {
 struct Entry<I: Ord, S, O, C> {
     key: Key<I>,
     expression: Option<StateExpr<I, S, O, C>>,
-    payload: Payload<S, O, C>,
+    payload: Payload<S, C>,
     // Count the contiguous factors covered by this nonzero shape.
     factor_count: usize,
     reflexive: bool,
 }
-enum Payload<S, O, C> {
+enum Payload<S, C> {
     // A tensor or unit needs only the shape key.
     Structure,
-    Local(LocalReady<S, O, C>),
+    Local(Collected<S, C>),
     // The key canonicalizes coefficients for matching. Keep the values from
     // the first interned sum for materializing its coefficients.
     Sum(Vec<Ready<C>>),
@@ -80,7 +78,7 @@ enum Payload<S, O, C> {
 pub(super) struct Terms<I: Ord, S, O, C> {
     entries: Vec<Entry<I, S, O, C>>,
     index: BTreeMap<Key<I>, usize>,
-    primitives: Vec<LocalState<S, O, C>>,
+    primitives: Vec<Arc<S>>,
     coefficients: Vec<C>,
 }
 // A separate output order preserves first occurrence independently of lookup.
@@ -127,7 +125,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
     pub fn factor_count(&self, id: usize) -> usize {
         self.entries[id].factor_count
     }
-    pub fn local_parts(&self, id: usize) -> Option<(LocalReady<S, O, C>, HilbertSpace<I>)> {
+    pub fn local_parts(&self, id: usize) -> Option<(Collected<S, C>, HilbertSpace<I>)> {
         let entry = &self.entries[id];
         match (&entry.key, &entry.payload) {
             (Key::Local(factor, _), Payload::Local(local)) => {
@@ -163,9 +161,10 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
             }
             let expression = match (&entry.key, &entry.payload) {
                 (Key::Unit, _) => StateExpr::new(StateNode::Unit),
-                (Key::Local(factor, _), Payload::Local(local)) => {
-                    StateExpr::new(StateNode::Local(local.expression(), factor.0.clone()))
-                }
+                (Key::Local(factor, _), Payload::Local(local)) => StateExpr::new(StateNode::Local(
+                    LocalState::from_collected(local),
+                    factor.0.clone(),
+                )),
                 (Key::Tensor(parts), _) => StateExpr::tensor(
                     parts
                         .iter()
@@ -237,7 +236,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
             (StateNode::Unit, Key::Unit, _) => true,
             (StateNode::Local(x, a), Key::Local(b, _), Payload::Local(local)) => {
                 a.factor_index() == b.0.factor_index()
-                    && matches!(local.terms(), [(None, y)] if core::ptr::eq(x.node(), y.node()))
+                    && matches!((x.node(), local.terms()), (LocalNode::Primitive(p), [(None, y)]) if Arc::ptr_eq(p, y))
             }
             (StateNode::Tensor(a), Key::Tensor(b), _) => {
                 a.len() == b.len() && a.iter().zip(b).all(|(node, &shape)| shares(node, shape))
@@ -290,7 +289,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
     fn intern(
         &mut self,
         key: Key<I>,
-        payload: Payload<S, O, C>,
+        payload: Payload<S, C>,
         factor_count: usize,
         reflexive: bool,
     ) -> usize {
@@ -312,25 +311,25 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
         });
         id
     }
-    pub fn local(&mut self, poly: LocalReady<S, O, C>, factor: HilbertSpace<I>) -> Ready<C> {
+    pub fn local(&mut self, poly: Collected<S, C>, factor: HilbertSpace<I>) -> Ready<C> {
         if poly.terms().is_empty() {
             return self.zero();
         }
         let (outer, poly) = if poly.terms().len() == 1 {
             let (c, p) = &poly.terms()[0];
-            (c.clone(), LocalReady::primitive(p.clone()))
+            (c.clone(), Collected::primitive(p.clone()))
         } else {
             (None, poly)
         };
         let mut reflexive = true;
         let mut terms = Vec::new();
         for (c, p) in poly.terms() {
-            let value = p.value();
+            let value = p.as_ref();
             reflexive &= PartialEq::eq(value, value);
             let primitive = match self
                 .primitives
                 .iter()
-                .position(|other| other.value() == value)
+                .position(|other| other.as_ref() == value)
             {
                 Some(id) => id,
                 None => {
@@ -509,7 +508,7 @@ impl<I: Ord, S: PartialEq, O, C: Clone + PartialEq + Zero + One> Terms<I, S, O, 
                             }),
                         );
                     }
-                    return self.local(LocalReady::collect(terms), factor.0.clone());
+                    return self.local(Collected::collect(terms), factor.0.clone());
                 }
             }
         }

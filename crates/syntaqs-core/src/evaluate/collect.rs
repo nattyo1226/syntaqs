@@ -21,12 +21,9 @@ impl<O, C> LocalOperator<O, C> {
         C: Clone + Zero + One + Mul<Output = C> + Conjugate<Output = C>,
         O: PartialEq + Product<C, Term = O> + Adjoint<C, Term = O>,
     {
-        Self::sum(
-            self.evaluated_terms()
-                .terms()
-                .iter()
-                .map(|(c, op)| op.scaled(c.clone().unwrap_or_else(C::one))),
-        )
+        Self::sum(self.evaluated_terms().terms().iter().map(|(c, op)| {
+            Self::from_shared(op.clone()).into_scaled(c.clone().unwrap_or_else(C::one))
+        }))
     }
 
     /// Collects natural primitives and omits scales that are exactly one.
@@ -40,8 +37,8 @@ impl<O, C> LocalOperator<O, C> {
         let one = C::one();
         Self::sum(self.evaluated_terms().terms().iter().map(
             |(coefficient, op)| match coefficient {
-                Some(c) if c != &one => op.scaled(c.clone()),
-                _ => op.clone(),
+                Some(c) if c != &one => Self::from_shared(op.clone()).into_scaled(c.clone()),
+                _ => Self::from_shared(op.clone()),
             },
         ))
     }

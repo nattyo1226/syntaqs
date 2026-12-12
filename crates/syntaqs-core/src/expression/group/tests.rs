@@ -47,7 +47,7 @@ fn immediate_construction_keeps_opaque_capabilities_and_order() {
         panic!("sum retained")
     };
     for (child, expected) in parts.iter().zip([1, 2, 3]) {
-        assert!(matches!(child.node(), OperatorNode::Primitive(Primitive(p)) if *p == expected));
+        assert!(matches!(child.node(), OperatorNode::Primitive(p) if p.0 == expected));
     }
     let product = (bare(1, &a) * bare(2, &same)).unwrap();
     let OpNode::Local(local, _) = product.expression.node() else {
@@ -59,8 +59,8 @@ fn immediate_construction_keeps_opaque_capabilities_and_order() {
     let [lhs, rhs] = p.as_slice() else {
         panic!("two operands")
     };
-    assert!(matches!(lhs.node(), OperatorNode::Primitive(Primitive(1))));
-    assert!(matches!(rhs.node(), OperatorNode::Primitive(Primitive(2))));
+    assert!(matches!(lhs.node(), OperatorNode::Primitive(p) if p.0 == 1));
+    assert!(matches!(rhs.node(), OperatorNode::Primitive(p) if p.0 == 2));
     assert!(matches!(
         (bare(1, &a) + bare(2, &b)).unwrap().expression.node(),
         OpNode::Sum(_)

@@ -60,7 +60,7 @@ pub struct LocalOperator<O, C> {
 
 #[derive(Debug)]
 pub(crate) enum StateNode<S, O, C> {
-    Primitive(S),
+    Primitive(Arc<S>),
     Scale(ScaleExpr<LocalState<S, O, C>, C>),
     Sum(Operands<LocalState<S, O, C>>),
     Act(ActExpr<LocalState<S, O, C>, LocalOperator<O, C>>),
@@ -68,7 +68,7 @@ pub(crate) enum StateNode<S, O, C> {
 
 #[derive(Debug)]
 pub(crate) enum OperatorNode<O, C> {
-    Primitive(O),
+    Primitive(Arc<O>),
     Scale(ScaleExpr<LocalOperator<O, C>, C>),
     Sum(Operands<LocalOperator<O, C>>),
     Product(Operands<LocalOperator<O, C>>),
@@ -113,6 +113,9 @@ impl<S, O, C> LocalState<S, O, C> {
 
     /// Stores a primitive without generating a coefficient or running a rule.
     pub fn primitive(primitive: S) -> Self {
+        Self::from_shared(Arc::new(primitive))
+    }
+    pub(crate) fn from_shared(primitive: Arc<S>) -> Self {
         Self::new(StateNode::Primitive(primitive))
     }
     /// Constructs the empty sum, without numeric bounds.
@@ -179,6 +182,9 @@ impl<O, C> LocalOperator<O, C> {
     }
     /// Stores a primitive without generating a coefficient or running a rule.
     pub fn primitive(primitive: O) -> Self {
+        Self::from_shared(Arc::new(primitive))
+    }
+    pub(crate) fn from_shared(primitive: Arc<O>) -> Self {
         Self::new(OperatorNode::Primitive(primitive))
     }
     /// Constructs the empty sum, without numeric bounds.
@@ -346,7 +352,7 @@ impl<O, C> Drop for LocalOperator<O, C> {
 
 impl<O: Identity, C> Identity for OperatorNode<O, C> {
     fn identity() -> Self {
-        Self::Primitive(O::identity())
+        Self::Primitive(Arc::new(O::identity()))
     }
 }
 

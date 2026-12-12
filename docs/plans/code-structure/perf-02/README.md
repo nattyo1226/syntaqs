@@ -1,35 +1,34 @@
 # PERF-02 local evaluation
 
-Implement variant A with shared expression handles, then measure the change
-against the implementation at `5d4491e`. Keep state action independent of
-operator products. Local operator reductions may require primitive equality
-and a coefficient unit. Keep the public expression and basis types intact.
+Compare two representations for collected local terms while keeping state
+action independent of operator products. The [A/B comparison](comparison.md)
+covers the current primitive handles, measured trade-offs and verification.
+The original baseline and variant A results follow below.
 
 - [x] Record the baseline on spin-half products, shared syntax and small controls.
 - [x] Share local term collection, collect after each multiplication, and
   reuse shared operands within one query.
 - [x] Check numerical behavior, required capabilities, deep trees and work counts.
 - [x] Run the same release probe and record results and limitations.
+- [x] Implement variant B and repeat the measurements for both versions.
 
-Variant A is complete. The comparison with variant B is deferred.
+## Variant A at `a58777f`
 
-## Implementation
-
-[Collected](../../../../crates/syntaqs-core/src/evaluate/terms.rs) shares a
+In variant A, `Collected` shares a
 sequence of local expression handles and optional coefficients. One implicit
 unit can be carried without comparing coefficients. Equal primitives accumulate
 in first-occurrence order. The [operator evaluator](../../../../crates/syntaqs-core/src/evaluate/local/operator.rs)
 keeps a separate result for each orientation of a shared node. Local traces,
 basis queries and placed blocks read those terms directly.
 
-The handle type still admits nonprimitive syntax. The evaluator must maintain
+The variant A handle type admits nonprimitive syntax. The evaluator must maintain
 the leaf invariant internally. This is the type guarantee to evaluate against
 the cost of dedicated primitive handles in variant B. The agreed bounds
 `O: PartialEq` and `C: One` are source-level requirements for custom local
 operator reductions. Storage and delayed construction keep their previous
 bounds. See [local evaluation](../../../design/primitive-expression.md#31-collected-local-terms).
 
-## Measurements
+## Original measurements against `5d4491e`
 
 On spin-half with `Complex<f64>`, let `A = Sx + Sz`. The trace, collection
 and coordinate cases use an ordered product of N copies of A. The placed
@@ -81,7 +80,7 @@ and reallocation calls in one separate query on the same thread. They do
 not measure bytes or peak memory. The table reports medians of three process
 runs per version in order baseline, A, A, baseline, baseline, A.
 
-## Verification
+## Variant A verification
 
 Rust 1.99.1 passed formatting, all-feature Clippy with warnings denied,
 the workspace all-target check without default features and all-feature
