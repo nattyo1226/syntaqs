@@ -355,6 +355,13 @@ parities agree everywhere, the two prefix parities coincide. Cyclicity of
 each local trace and `P_i² = I` cancel them. The contraction then uses
 `Tr(A_i† B_i)` from the intrinsic factors.
 
+During one [operator validation](../../crates/syntaqs-core/src/expression/composite.rs),
+each shared syntax node needs only one reference check against the selected
+space. The traversal records node addresses while the expression is borrowed.
+Uniquely owned nodes need no record. A new binding starts a fresh check.
+This reuse applies to placement checks only. In arithmetic, each occurrence
+still contributes with its own weight and adjoint orientation.
+
 Space validation precedes evaluation even for zero, zero coefficients, and identity, so invalid indices and spaces are not missed. See [tensor_products.rs](../../examples/src/bin/tensor_products.rs) for usage. Concrete implementations using this shared machinery are documented under [Fermion](local-structure.md#8-fermion-local-algebra) and [Spin-one](local-structure.md#9-spin-one-local-algebra). Extensions outside the current scope appear in [future work](../future-work.md).
 
 ### 11.2. Ordinary representation of fermions
