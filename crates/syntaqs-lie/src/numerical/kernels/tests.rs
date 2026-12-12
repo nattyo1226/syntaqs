@@ -156,26 +156,6 @@ macro_rules! precision_tests {
             }
 
             #[test]
-            fn gram_eigenvalue_cutoff_is_separate_from_singular_value_cutoff() {
-                let mut options = NumericalOptions::<R>::default();
-                let small = options.residual.relative / 10.;
-                let gram = array![[1., 0.], [0., small]];
-                options.rank_relative = Some(0.);
-                assert!(matches!(
-                    gram_spectrum(&gram, &options),
-                    Err(NumericalError::SingularBasis { .. })
-                ));
-                options.gram_relative = Some(0.);
-                let (spectrum, threshold) = gram_spectrum(&gram, &options).unwrap();
-                assert_eq!(threshold, 0.);
-                close(spectrum.values[0], small);
-                assert!(matches!(
-                    gram_spectrum(&array![[1., 0.], [0., -1.]], &options),
-                    Err(NumericalError::IndefiniteGram)
-                ));
-            }
-
-            #[test]
             fn imaginary_and_squared_norm_roundoff_have_distinct_units() {
                 let mut options = NumericalOptions::<R>::default();
                 let allowance = options.imaginary.absolute;

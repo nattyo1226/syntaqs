@@ -1,16 +1,13 @@
 //! Natural operator terms in products of blocks with disjoint factor support.
 
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use super::terms::Collected;
+use alloc::{collections::BTreeMap, sync::Arc, vec, vec::Vec};
 use num_traits::{One, Zero};
 
 use crate::{
     Adjoint, Conjugate, HilbertSpace, HomogeneousParity, Identity, LocalOperator, Parity, Product,
     TensorKind,
-    expression::{
-        composite::{OpExpr, OpNode},
-        local::OperatorNode,
-        traversal::{LinearTerms, operator_handle_view},
-    },
+    expression::composite::{OpExpr, OpNode},
 };
 use core::{borrow::Borrow, cell::OnceCell, ops::Neg};
 
@@ -26,8 +23,8 @@ pub(crate) struct OperatorTerm<C> {
     pub(crate) factors: Factors,
 }
 
-struct Primitive<O, C> {
-    local: LocalOperator<O, C>,
+struct Primitive<O> {
+    value: Arc<O>,
     odd: bool,
     reflexive: bool,
 }
@@ -72,7 +69,7 @@ impl<C: Clone + Zero> Sum<C> {
             positions: BTreeMap::new(),
         }
     }
-    fn add<O>(&mut self, term: OperatorTerm<C>, primitives: &[Primitive<O, C>]) {
+    fn add<O>(&mut self, term: OperatorTerm<C>, primitives: &[Primitive<O>]) {
         if term.coefficient.is_zero() {
             return;
         }
@@ -88,7 +85,7 @@ impl<C: Clone + Zero> Sum<C> {
         self.terms.push(term);
     }
 
-    fn finish<O>(mut self, primitives: &[Primitive<O, C>]) -> Block<C> {
+    fn finish<O>(mut self, primitives: &[Primitive<O>]) -> Block<C> {
         self.terms.retain(|t| !t.coefficient.is_zero());
         let mut support: Vec<_> = self
             .terms
@@ -148,20 +145,13 @@ fn overlaps(left: &[usize], right: &[usize]) -> bool {
     false
 }
 
-fn primitive_value<O, C>(local: &LocalOperator<O, C>) -> &O {
-    match local.node() {
-        OperatorNode::Primitive(value) => value,
-        _ => unreachable!("evaluated primitive"),
-    }
-}
-
 /// Basis-independent evaluation of a validated operator on its selected space.
 pub(crate) struct EvaluatedOperator<O, C> {
     product: Factored<C>,
-    primitives: Vec<Primitive<O, C>>,
+    primitives: Vec<Primitive<O>>,
     // Identity is represented by the empty product, including when returned by
     // a local multiplication. Share its handle with the spectator expansion.
-    identity: OnceCell<LocalOperator<O, C>>,
+    identity: OnceCell<Arc<O>>,
     graded: bool,
 }
 
@@ -195,6 +185,7 @@ where
     fn evaluate<I: Ord>(&mut self, root: &OpExpr<I, O, C>, space: &HilbertSpace<I>) -> Factored<C> {
         // Collapse purely local syntax through the existing local algebra.
         let root = root.group_local();
+        let mut locals = super::local::OperatorEvaluator::new();
         let mut tasks = vec![Task::Visit(&root, false)];
         let mut values: Vec<Factored<C>> = Vec::new();
         while let Some(task) = tasks.pop() {
@@ -205,12 +196,8 @@ where
                         let position = space
                             .factor_position(factor.factor_index().expect("placed factor"))
                             .expect("validated factor");
-                        let local = if adjoint {
-                            local.adjoint()
-                        } else {
-                            local.clone()
-                        };
-                        values.push(self.evaluate_local(&local, position));
+                        let terms = locals.evaluate(local, adjoint);
+                        values.push(self.evaluate_local(&terms, position));
                     }
                     OpNode::Scale(s) => {
                         if s.coefficient.is_zero() {
@@ -262,56 +249,50 @@ where
         values.pop().expect("evaluated operator")
     }
 
-    pub(crate) fn identity(&self) -> &LocalOperator<O, C> {
-        self.identity.get_or_init(LocalOperator::identity)
+    pub(crate) fn identity(&self) -> &Arc<O> {
+        self.identity.get_or_init(|| Arc::new(O::identity()))
     }
 
-    fn register(&mut self, local: &LocalOperator<O, C>) -> Option<usize> {
-        let p = primitive_value(local);
-        if primitive_value(self.identity()) == p {
+    fn register(&mut self, local: &Arc<O>) -> Option<usize> {
+        let p = local.as_ref();
+        if self.identity().as_ref() == p {
             return None;
         }
         if let Some(id) = self
             .primitives
             .iter()
-            .position(|other| primitive_value(&other.local) == p)
+            .position(|other| other.value.as_ref() == p)
         {
             return Some(id);
         }
         let id = self.primitives.len();
         self.primitives.push(Primitive {
-            local: local.clone(),
+            value: local.clone(),
             odd: self.graded && p.parity() == Parity::Odd,
             reflexive: PartialEq::eq(p, p),
         });
         Some(id)
     }
 
-    fn evaluate_local(&mut self, local: &LocalOperator<O, C>, position: usize) -> Factored<C> {
-        let local = local.evaluate();
+    fn evaluate_local(&mut self, terms: &Collected<O, C>, position: usize) -> Factored<C> {
+        // The local evaluator already combined equal primitives. Mapping
+        // the identity to empty support preserves uniqueness on this site.
         let mut sum = Sum::new();
-        for (coefficient, local) in LinearTerms::new(&local, operator_handle_view) {
-            let coefficient = coefficient.unwrap_or_else(C::one);
-            if coefficient.is_zero() {
-                continue;
-            }
+        for (coefficient, local) in terms.terms() {
             let factors = self
                 .register(local)
                 .map(|id| (position, id))
                 .into_iter()
                 .collect();
-            sum.add(
-                OperatorTerm {
-                    coefficient,
-                    factors,
-                },
-                &self.primitives,
-            );
+            sum.terms.push(OperatorTerm {
+                coefficient: coefficient.clone().unwrap_or_else(C::one),
+                factors,
+            });
         }
         Factored::from_block(sum.finish(&self.primitives))
     }
 
-    fn same_terms(&self, lhs: &[OperatorTerm<C>], rhs: &[OperatorTerm<C>]) -> bool {
+    fn same_terms<W: PartialEq>(&self, lhs: &[OperatorTerm<W>], rhs: &[OperatorTerm<W>]) -> bool {
         lhs == rhs
             && lhs.iter().all(|term| {
                 term.factors
@@ -463,7 +444,8 @@ where
 
         let mut sum = Sum::new();
         for part in parts {
-            for term in self.product_terms(part.coefficient, &part.blocks) {
+            for term in self.product_terms(part.coefficient, &part.blocks, core::convert::identity)
+            {
                 sum.add(term, &self.primitives);
             }
         }
@@ -574,15 +556,17 @@ where
                 coefficient = -coefficient;
             }
             if let Some(lhs) = same {
-                let local = primitive_value(self.primitive(lhs))
-                    .product(primitive_value(self.primitive(rhs)));
+                let local = self
+                    .primitive(lhs)
+                    .as_ref()
+                    .product(self.primitive(rhs).as_ref());
                 let choices: Vec<_> = local
                     .into_terms()
                     .filter_map(|term| {
                         if term.coefficient.is_zero() {
                             return None;
                         }
-                        let id = self.register(&LocalOperator::primitive(term.operand));
+                        let id = self.register(&Arc::new(term.operand));
                         Some((id, term.coefficient))
                     })
                     .collect();
@@ -624,19 +608,27 @@ where
         terms
     }
 
-    pub(crate) fn primitive(&self, id: usize) -> &LocalOperator<O, C> {
-        &self.primitives[id].local
+    pub(crate) fn primitive(&self, id: usize) -> &Arc<O> {
+        &self.primitives[id].value
     }
 
     pub(crate) fn terms(&self) -> impl Iterator<Item = OperatorTerm<C>> + '_ {
-        self.product_terms(self.product.coefficient.clone(), &self.product.blocks)
+        self.product_terms(
+            self.product.coefficient.clone(),
+            &self.product.blocks,
+            core::convert::identity,
+        )
     }
 
-    fn product_terms<'a, B: Borrow<Block<C>> + 'a>(
+    fn product_terms<'a, B: Borrow<Block<C>> + 'a, W>(
         &'a self,
-        coefficient: C,
+        coefficient: W,
         blocks: &'a [B],
-    ) -> impl Iterator<Item = OperatorTerm<C>> + 'a {
+        convert: impl Fn(C) -> W + 'a,
+    ) -> impl Iterator<Item = OperatorTerm<W>> + 'a
+    where
+        W: Clone + Zero + core::ops::Mul<Output = W> + Neg<Output = W> + 'a,
+    {
         let mut next = (!coefficient.is_zero()).then(|| vec![0; blocks.len()]);
         core::iter::from_fn(move || {
             while let Some(indices) = &mut next {
@@ -645,7 +637,7 @@ where
                 let mut negative = false;
                 for (block, &index) in blocks.iter().zip(indices.iter()) {
                     let term = &block.borrow().terms[index];
-                    coefficient = coefficient * term.coefficient.clone();
+                    coefficient = coefficient * convert(term.coefficient.clone());
                     for &(position, id) in &term.factors {
                         if self.primitives[id].odd {
                             for &(p, previous) in &factors {
@@ -702,10 +694,11 @@ where
                         &[(_, id)] => self.primitive(id),
                         _ => unreachable!("one-factor block"),
                     };
+                    let primitive = LocalOperator::from_shared(primitive.clone());
                     if term.coefficient == one {
-                        primitive.clone()
+                        primitive
                     } else {
-                        primitive.scaled(term.coefficient.clone())
+                        primitive.into_scaled(term.coefficient.clone())
                     }
                 }));
                 return OpExpr::new(OpNode::Local(local, factors[position].clone()));
@@ -717,7 +710,7 @@ where
                     .map(|term| {
                         let operands = term.factors.iter().map(|&(position, id)| {
                             OpExpr::new(OpNode::Local(
-                                self.primitive(id).clone(),
+                                LocalOperator::from_shared(self.primitive(id).clone()),
                                 factors[position].clone(),
                             ))
                         });

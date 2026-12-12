@@ -141,6 +141,7 @@ fn local_trace_accepts_an_operator_without_identity() {
         expression::parts::linear_combination::LinearCombination as Lc,
     };
 
+    #[derive(PartialEq)]
     struct MatrixUnit(u8, u8);
 
     impl Product<f64> for MatrixUnit {
@@ -185,6 +186,7 @@ fn local_identity_uses_primitive_rules_without_dimension_queries() {
     static ADJOINTS: AtomicUsize = AtomicUsize::new(0);
     #[derive(PartialEq)]
     struct UnitState;
+    #[derive(PartialEq)]
     struct UnitOperator;
     impl syntaqs_core::algebra::HomogeneousParity for UnitOperator {
         fn parity(&self) -> syntaqs_core::algebra::Parity {

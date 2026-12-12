@@ -1,6 +1,6 @@
 # Numerical accuracy and expression evaluation improvements
 
-Updated: 2026-11-21
+Updated: 2026-12-12
 
 The aim is to reduce expression-contraction cancellation and query overhead
 while preserving exact-zero rules, small nonzero values, and factored structure.
@@ -54,6 +54,13 @@ public bounds, and retained products of sums. A persistent normalized marker or
 cross-query cache is not adopted; either would require an explicit validity and
 ownership design. Distinct terms and intrinsically large coordinate output remain
 separate costs.
+
+[State sum matching](../design/composite-expression.md#114-natural-state-collection-between-actions)
+limits weight comparisons to candidates with identical ordered child shapes.
+Many distinct weight vectors in one such group can still require a quadratic
+number of candidate comparisons. Measure this case separately from a single
+wide sum. Include vectors whose differing positions vary, since the evaluator
+tries the last mismatch first. Keep the existing `PartialEq` contract.
 
 Product actions stop on exact zero, and local actions visit only affected tensor
 children. For graded Hubbard action on the vacuum, measure the work in each
@@ -142,8 +149,10 @@ The shared evaluator overflowed while adding the first two coefficients
 before contraction applied the normalized overlap of `0.5`.
 [Coefficient collection](../../crates/syntaqs-core/src/evaluate/operator.rs)
 
-This regression has low priority because the reproduced case combines
-coefficients near the `f64` limit with cancellation. Changing when the
+The [scaled accumulator](../design/numerics.md#42-limits) protects the
+contraction after collection. It cannot recover a weight that overflowed
+during collection. This regression has low priority because the
+reproduced case combines coefficients near the `f64` limit with cancellation. Changing when the
 shared evaluator combines coefficients could affect the performance of typical
 Hilbert–Schmidt queries. Revisit the fix if the failure occurs in a real
 workload.

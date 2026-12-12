@@ -57,7 +57,6 @@
 #![warn(missing_docs)]
 
 mod backend;
-mod coordinates;
 pub mod matrix;
 pub mod vector;
 

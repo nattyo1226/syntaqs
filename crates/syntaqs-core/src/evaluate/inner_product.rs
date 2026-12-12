@@ -495,6 +495,28 @@ where
     Some(value)
 }
 
+fn local_overlap<'a, S: InnerProduct<C> + 'a, C, R>(
+    lhs: impl Iterator<Item = (Option<C>, &'a S)>,
+    rhs: impl Fn() -> R,
+) -> C
+where
+    C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
+    R: Iterator<Item = (Option<C>, &'a S)>,
+{
+    let mut result = zero();
+    for (a, left) in lhs {
+        if a.as_ref().is_some_and(Zero::is_zero) {
+            continue;
+        }
+        for (b, right) in rhs() {
+            if let Some(value) = primitive_overlap(left, right, a.as_ref(), b) {
+                result = add(result, value);
+            }
+        }
+    }
+    result
+}
+
 impl<S, O, C> LocalState<S, O, C> {
     /// Computes the inner product, conjugate-linear on the left.
     ///
@@ -506,9 +528,14 @@ impl<S, O, C> LocalState<S, O, C> {
         S: PartialEq + Act<C, Operator = O, Term = S> + InnerProduct<C>,
         O: Adjoint<C, Term = O>,
     {
-        let lhs = self.evaluate();
-        let rhs = rhs.evaluate();
-        lhs.evaluated_inner_product(&rhs)
+        use crate::expression::local::StateNode as LocalNode;
+        if let (LocalNode::Primitive(a), LocalNode::Primitive(b)) = (self.node(), rhs.node()) {
+            return a.inner_product(b);
+        }
+        let mut evaluator = super::local::Evaluator::new();
+        let lhs = evaluator.evaluate(self);
+        let rhs = evaluator.evaluate(rhs);
+        local_overlap(lhs.values(), || rhs.values())
     }
 
     // Both operands must be action-free. Separating this reduction avoids
@@ -518,18 +545,9 @@ impl<S, O, C> LocalState<S, O, C> {
         C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
         S: InnerProduct<C>,
     {
-        let mut result = zero();
-        for (a, left) in LinearTerms::new(self, state_view) {
-            if a.as_ref().is_some_and(Zero::is_zero) {
-                continue;
-            }
-            for (b, right) in LinearTerms::new(rhs, state_view) {
-                if let Some(value) = primitive_overlap(left, right, a.as_ref(), b) {
-                    result = add(result, value);
-                }
-            }
-        }
-        result
+        local_overlap(LinearTerms::new(self, state_view), || {
+            LinearTerms::new(rhs, state_view)
+        })
     }
 
     // The caller has proved that the evaluated local polynomials coincide.
@@ -560,6 +578,28 @@ impl<S, O, C> LocalState<S, O, C> {
         self.inner_product(self).real_part()
     }
 
+    /// Returns the full self-overlap and a deferred expectation for normalize.
+    /// The caller can reject a zero denominator before the operator acts.
+    #[doc(hidden)]
+    pub fn prepare_expectation(&self, operator: &LocalOperator<O, C>) -> (C, impl FnOnce() -> C)
+    where
+        C: One + Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
+        S: PartialEq + Act<C, Operator = O, Term = S> + InnerProduct<C>,
+        O: Adjoint<C, Term = O>,
+    {
+        use crate::expression::local::StateNode as LocalNode;
+        let mut evaluator = super::local::Evaluator::new();
+        let lhs = evaluator.evaluate(self);
+        let denominator = match self.node() {
+            LocalNode::Primitive(p) => p.inner_product(p),
+            _ => local_overlap(lhs.values(), || lhs.values()),
+        };
+        (denominator, move || {
+            let rhs = evaluator.apply(lhs.clone(), operator.clone());
+            local_overlap(lhs.values(), || rhs.values())
+        })
+    }
+
     /// Computes the unnormalized expectation `self† operator self`.
     pub fn expectation(&self, operator: &LocalOperator<O, C>) -> C
     where
@@ -584,6 +624,21 @@ impl<I: Ord, S, O, C> State<I, S, O, C> {
         S: PartialEq + Act<C, Operator = O, Term = S> + InnerProduct<C>,
         O: Adjoint<C, Term = O> + crate::HomogeneousParity + crate::ParityOperator,
     {
+        Ok(self.prepare_inner_product(rhs)?.0)
+    }
+
+    /// Contracts the ordered pair and defers the full left self-overlap.
+    /// Both contractions use the same evaluated input and sum identities.
+    #[doc(hidden)]
+    pub fn prepare_inner_product(
+        &self,
+        rhs: &Self,
+    ) -> Result<(C, impl FnOnce() -> C), ExpressionError>
+    where
+        C: PartialEq + Clone + Zero + One + Conjugate<Output = C>,
+        S: PartialEq + Act<C, Operator = O, Term = S> + InnerProduct<C>,
+        O: Adjoint<C, Term = O> + crate::HomogeneousParity + crate::ParityOperator,
+    {
         if !self.space.is_compatible_with(&rhs.space) {
             return Err(ExpressionError::IncompatibleSpaces);
         }
@@ -594,9 +649,10 @@ impl<I: Ord, S, O, C> State<I, S, O, C> {
             .reflexive_sums()
             .map(|sum| ptr::from_ref(sum.node()))
             .collect();
-        Ok(contract_evaluated(&lhs, &rhs, |sum| {
-            sums.contains(&ptr::from_ref(sum.node()))
-        }))
+        let is_reflexive =
+            move |sum: &StateExpr<I, S, O, C>| sums.contains(&ptr::from_ref(sum.node()));
+        let value = contract_evaluated(&lhs, &rhs, &is_reflexive);
+        Ok((value, move || contract_evaluated(&lhs, &lhs, is_reflexive)))
     }
 
     /// Returns the real part of the self-inner-product, without clamping.

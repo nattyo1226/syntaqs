@@ -1,6 +1,6 @@
 # Composite expressions, placement, binding, and evaluation
 
-Last updated: 2026-11-21
+Last updated: 2026-12-12
 
 ## 1. Scope and responsibilities
 
@@ -355,6 +355,13 @@ parities agree everywhere, the two prefix parities coincide. Cyclicity of
 each local trace and `P_i² = I` cancel them. The contraction then uses
 `Tr(A_i† B_i)` from the intrinsic factors.
 
+During one [operator validation](../../crates/syntaqs-core/src/expression/composite.rs),
+each shared syntax node needs only one reference check against the selected
+space. The traversal records node addresses while the expression is borrowed.
+Uniquely owned nodes need no record. A new binding starts a fresh check.
+This reuse applies to placement checks only. In arithmetic, each occurrence
+still contributes with its own weight and adjoint orientation.
+
 Space validation precedes evaluation even for zero, zero coefficients, and identity, so invalid indices and spaces are not missed. See [tensor_products.rs](../../examples/src/bin/tensor_products.rs) for usage. Concrete implementations using this shared machinery are documented under [Fermion](local-structure.md#8-fermion-local-algebra) and [Spin-one](local-structure.md#9-spin-one-local-algebra). Extensions outside the current scope appear in [future work](../future-work.md).
 
 ### 11.2. Ordinary representation of fermions
@@ -433,11 +440,13 @@ parentheses, removes units, and pulls child outer coefficients to the tensor's
 outer coefficient. A zero factor makes the tensor zero while retaining the
 state's selected space. Factor order and delayed Act scope never change.
 
-The selected Act space supplies the target's factor position and effective
-tensor kind. A normalized shape records how many consecutive factors it
-covers. The evaluator uses these ranges to visit the child containing the
-target and, for a graded odd placement, the preceding children in tensor
-order. A retained sum starts every branch at the same factor position.
+The evaluator selects the target position and grading from the Act scope.
+The term table owns the zero and unit IDs, the contents of each shape and
+the contiguous factor range it covers. It supplies the children affected by
+a placement and the information needed to update the tensor. The evaluator
+requests the preceding children as well for graded odd placements, schedules
+the visits in tensor order and applies the parity operators. A retained
+sum starts every branch at the same factor position.
 The original shape IDs provide the unaffected children. If the action only
 changes coefficients, the tensor keeps its shape ID. A changed child shape
 contributes to one updated tensor key. If a sum collapses to a tensor, its
@@ -451,13 +460,19 @@ Distinct but linearly dependent primitives remain distinct until basis expansion
 Only exact `Zero::is_zero()` removes numerical terms; tiny nonzero values remain.
 
 Evaluation uses iterative tasks and a per-call source-node memo. Query-local
-shape keys compare factor IDs through `I: Ord` and use equality-based IDs for
-primitives and coefficients. Collected terms keep their first-occurrence
-order. Nonreflexive primitives and retained coefficients stay distinct when
-the evaluator reuses normalization work. Once evaluation finishes, an
+shape keys compare factor IDs through `I: Ord`. Local polynomials use
+equality-based IDs for primitives and coefficients. A retained composite
+sum uses its ordered child shape IDs to find candidates. Only candidates
+with matching structure need pairwise weight comparisons. The last differing
+position can be checked first, but every weight must match for reuse.
+Implicit and explicit unit weights match. Collected terms keep their
+first-occurrence order. Nonreflexive primitives and retained coefficients stay
+distinct when the evaluator reuses normalization work. Once evaluation finishes, an
 iterative pass constructs the reachable expression nodes from the final
 shapes and coefficients. It reuses source nodes whose normalized children
-already match. Action-presence flags describe pending actions.
+already match. Pending actions appear as `Act` nodes in structural Debug
+output. State handles carry no separate action flag. Even a sum without
+actions can still require collection.
 
 The full state-evaluation bounds are listed with the
 [public evaluation contracts](#42-shared-apis-and-minimal-capabilities).
@@ -494,6 +509,12 @@ after a zero primitive overlap; explicit zero term coefficients can skip the
 corresponding primitive call. Nonzero local contributions still accumulate in
 order. Primitive equality is not used to infer orthogonality: each visited
 primitive overlap comes from its InnerProduct rule.
+
+Composite operator trace and normalized HS use the
+[coefficient accumulator](numerics.md#4-composite-contraction-arithmetic).
+This covers primitive traces, normalized overlaps, product weights when
+joining blocks, sums within a component, spectator dimensions and the final
+outer scales. Exact-zero exits test the accumulator before conversion to C.
 
 Operator trace contracts each intrinsic block separately. It discards terms
 with any odd local factor in a graded space and applies `Tr(I)` at spectator

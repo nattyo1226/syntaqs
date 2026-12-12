@@ -4,7 +4,6 @@ use super::{accumulate, basis_element};
 use crate::{
     Act, Adjoint, Basis, BasisError, Conjugate, Coordinates, Dimension, Identity,
     LinearCombination, LocalOperator, LocalState, Product,
-    expression::traversal::{LinearTerms, operator_view, state_view},
 };
 use alloc::{collections::BTreeMap, vec};
 use core::ops::Mul;
@@ -55,12 +54,11 @@ pub(super) fn local_operator<O, C, B>(
     dimension: usize,
 ) -> Result<LocalExpansion<C>, BasisError>
 where
-    C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
-    O: Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
+    C: Clone + One + Zero + Mul<Output = C> + Conjugate<Output = C>,
+    O: PartialEq + Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
     B: Basis<O, C>,
 {
-    let op = op.evaluate();
-    local_expansion(LinearTerms::new(&op, operator_view), |p| {
+    local_expansion(op.evaluated_terms().values(), |p| {
         indexed_terms(p, basis, dimension)
     })
 }
@@ -93,8 +91,7 @@ impl<S, O, C> LocalState<S, O, C> {
         B: Basis<S, C>,
     {
         let dimension = S::dim()?.get();
-        let state = self.evaluate();
-        let terms = local_expansion(LinearTerms::new(&state, state_view), |p| {
+        let terms = local_expansion(self.evaluated_terms().values(), |p| {
             indexed_terms(p, basis, dimension)
         })?;
         let terms = terms
@@ -119,7 +116,7 @@ impl<S, O, C> LocalState<S, O, C> {
         Ok(local_coordinates(
             basis,
             dimension,
-            local_expansion(LinearTerms::new(&self.evaluate(), state_view), |p| {
+            local_expansion(self.evaluated_terms().values(), |p| {
                 indexed_terms(p, basis, dimension)
             })?,
         ))
@@ -129,12 +126,12 @@ impl<S, O, C> LocalState<S, O, C> {
 impl<O, C> LocalOperator<O, C> {
     /// Evaluates local products and adjoints, then expands into ordinary syntax.
     ///
-    /// Equal basis indices are aggregated without comparing primitives. Exact
+    /// Equal primitives are collected before basis expansion. Exact
     /// zeros are removed; no tolerance-based pruning is performed.
     pub fn expand<B>(&self, basis: &B) -> Result<Self, BasisError>
     where
-        C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
-        O: Dimension + Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
+        C: Clone + One + Zero + Mul<Output = C> + Conjugate<Output = C>,
+        O: PartialEq + Dimension + Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
         B: Basis<O, C>,
     {
         let dimension = O::dim()?.get();
@@ -151,8 +148,8 @@ impl<O, C> LocalOperator<O, C> {
     /// Obtains coordinates in an operator basis, not a matrix acting on states.
     pub fn coordinates<'b, B>(&self, basis: &'b B) -> Result<Coordinates<'b, B, C>, BasisError>
     where
-        C: Clone + Zero + Mul<Output = C> + Conjugate<Output = C>,
-        O: Dimension + Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
+        C: Clone + One + Zero + Mul<Output = C> + Conjugate<Output = C>,
+        O: PartialEq + Dimension + Identity + Product<C, Term = O> + Adjoint<C, Term = O>,
         B: Basis<O, C>,
     {
         let dimension = O::dim()?.get();

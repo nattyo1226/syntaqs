@@ -1,5 +1,5 @@
 //! Borrowing connections between geometric groups and caller-owned data.
-use crate::{Geometry, Relation};
+use crate::{Chain, Geometry, Relation, relation::nearest_neighbor::NearestNeighbors};
 use alloc::{vec, vec::Vec};
 use syntaqs_core::{space::HilbertSpace, space::Leaves};
 
@@ -227,5 +227,28 @@ impl<'g, 's, G: Geometry, I> SiteMapper<'g, 's, G, HilbertSpace<I>> {
             space.children().as_slice()
         };
         Self::new(geometry, sites)
+    }
+}
+
+impl<'g, 's, I> SiteMapper<'g, 's, Chain, HilbertSpace<I>> {
+    /// Yields the Cartesian product of leaves on each nearest-neighbor edge.
+    ///
+    /// Edges follow [`NearestNeighbors`] order. Within an edge the right
+    /// leaf varies fastest. Empty sites contribute no pairs and remain in
+    /// the chain. Both leaves borrow the original site spaces.
+    pub fn nearest_neighbor_leaf_pairs(
+        &self,
+    ) -> impl Iterator<Item = (&'s HilbertSpace<I>, &'s HilbertSpace<I>)> {
+        // The built-in relation only yields indices within this validated chain.
+        let Ok(edges) = NearestNeighbors.groups(self.geometry);
+        let sites = self.values;
+        edges
+            .filter(move |&[_, j]| sites[j].factor_count() != 0)
+            .flat_map(move |[i, j]| {
+                let right = &sites[j];
+                sites[i]
+                    .leaves()
+                    .flat_map(move |a| right.leaves().map(move |b| (a, b)))
+            })
     }
 }

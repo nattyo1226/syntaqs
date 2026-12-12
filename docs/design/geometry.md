@@ -85,6 +85,12 @@ Each element of `&[HilbertSpace<I>]` is one site, whether a leaf, multiple leave
 
 SiteMapper::from_space reads the stored top-level partition: a leaf is one site, an empty tensor zero sites, `Tensor([unit])` one empty site, and a singleton tensor one site. Site count does not come from total leaves; local grouping remains intact.
 
+For a chain of site spaces, `mapper.nearest_neighbor_leaf_pairs()` yields
+borrowed pairs in `NearestNeighbors` order. Within each edge it visits the
+Cartesian product in tensor order, right leaf fastest. Empty sites keep
+their positions and contribute no pairs. This operation uses the mapper's
+validated site count and needs no equality or cloning on indices.
+
 MappedGroup for HilbertSpace provides:
 
 | Method | Result for `[A⊗B,C⊗D]` |

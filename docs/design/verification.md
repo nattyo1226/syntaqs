@@ -1,6 +1,6 @@
 # Verification structure and commands
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Verification responsibilities
 
@@ -74,6 +74,22 @@ Maintain the following coverage alongside the detailed verification targets in e
 | Local algebras and physical models | Follow [local algebra](local-structure.md), [geometry](geometry.md), and [model](models.md) verification targets: independent local matrices, algebraic laws, normalized Gram matrices, physical coupling scales, constant shifts, many-body placement order, and model energies. Keep exact-zero rules and preservation of tiny nonzero coefficients separate from approximate comparisons. |
 
 Reference values for graded tests come from the [test-only two-state algebra](../../tests/src/graded.rs) and independently assembled ordinary matrices. They must not depend on production fermion rules or the evaluator under test. Resource and depth regression sizes are specific test cases, not general performance bounds.
+
+### 2.2. Evaluation and resource regressions
+
+Prefer counters and mathematical invariants to timing thresholds. The
+following checks distinguish work that can be skipped from work needed
+to preserve a result.
+
+| Boundary | What to verify |
+| --- | --- |
+| [Binding](../../crates/syntaqs-core/src/expression/composite/tests.rs) | After 16 shared doublings, binding takes the same number of index comparisons as the original two leaves. Rebinding at zero scale still detects a missing index. |
+| [Local products](../../tests/tests/local_operator_collection.rs) | For even powers of spin-half `Sx + Sz` through 32, verify the analytic trace and at most `3N − 2` primitive products. Track shared operands separately for each adjoint orientation. |
+| [Composite contraction range](../../tests/tests/scaled_contractions.rs) | Compare outer and per-site scales at 74/75 factors in f32 and 537/538 in f64. With the `lie` feature, verify unit Gram entries and a unit residual outside the identity span. |
+| [State sums](../../crates/syntaqs-core/src/evaluate/tests/stopping.rs) | Count coefficient comparisons for equal and distinct weights, including an intermediate action and equal structures differing at the first, middle or last position. |
+| [Normalized expectations](../../crates/syntaqs-normalize/tests/expectation.rs) | N delayed identity actions and one queried action take N+1 primitive calls. Check the local zero-norm shortcut, composite error precedence and the expression error source. |
+| [Empty subtrees](../../crates/syntaqs-core/tests/basis_capabilities.rs) | Shared units at depth 64 preserve the one-element unit basis and skip the primitive dimension query. Surrounding a factor with them preserves order. |
+| [Export](../../crates/syntaqs-export/tests/contracts.rs) | Reject impossible axes and dense byte sizes before calling the basis expansion rule. Check [storage metadata](../../crates/syntaqs-export/tests/exports.rs) even after extracting CSC data. |
 
 Core `expression::group::tests` covers structural grouping without coefficient
 arithmetic or primitive evaluation capabilities, index equality across distinct

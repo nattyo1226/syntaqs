@@ -1,7 +1,7 @@
 # Core expression evaluation: collection boundaries and sparse coordinates
 
 Status: Accepted  
-Reference measurements: 2026-11-16
+Reference measurements: 2026-11-16 and 2026-12-12
 
 Preserve local expression structure, collect matching state terms between
 actions, stop exact-zero contractions, and share spectator identity expansion
@@ -236,3 +236,105 @@ memory, rechecks, and local verification.
 git show 63330701b472e5aff54236c0ec323506fcea7418:docs/plans/core-performance-baseline/measurements/initial-to-final/README.md
 git show 63330701b472e5aff54236c0ec323506fcea7418:docs/plans/core-performance-baseline/measurements/follow-up/final/README.md
 ```
+
+## Primitive ownership and evaluation reuse
+
+Collect matching local operator terms after each multiplication. For
+spin-half `A = Sx + Sz`, the identity `A² = I/2` leaves at most two
+primitives at each step even though distributing the full product yields
+2^N contributions. In the original comparison, incremental collection
+reduced the allocation count for tracing a prebuilt 16-fold product
+from 982,912 to 90. This example depends on cancellation.
+
+Store shared primitives directly in [collected terms](../design/primitive-expression.md#31-collected-local-terms).
+Storing expression handles would allow an unevaluated operation in a
+primitive slot. The dedicated handles enforce that invariant and keep
+state collection independent of the operator type. Both alternatives
+use the same public bounds, including `O: PartialEq` and `C: One` for local
+operator reductions. A fresh syntax leaf now allocates its payload
+separately. Reconstruction can share that payload without cloning it.
+
+The matched spin-half comparison used `Complex<f64>` and release builds
+of `a58777f` (expression handles) and `9f3b9fd` (primitive handles).
+The six-site case constructs an open Heisenberg chain with unit coupling
+and a Néel state, then checks the expectation of 1.25.
+
+| Query | Expression handles | Primitive handles | Allocation calls |
+| --- | ---: | ---: | ---: |
+| Construct Sx | 11.9 ns | 21.1 ns | 1 → 2 |
+| Evaluate A acting on Up | 507.1 ns | 633.7 ns | 22 → 24 |
+| Trace prebuilt A¹⁶ | 1,769.0 ns | 1,542.9 ns | 90 → 90 |
+| Construct chain and compute expectation | 17.92 µs | 17.56 µs | 596 → 638 |
+
+The stronger invariant and savings on repeated products justified the
+extra construction cost. The small chain difference does not establish
+a general speedup. Times include destruction and are medians of six
+process medians, each over nine calibrated batches. Counts include
+reallocations and were measured separately.
+
+### Range of composite contractions
+
+For a traceless 75-site Pauli string in f32, multiplying the 75 local
+overlap factors before applying the outer weights produced zero and a false positive for membership in
+the identity span. Changing a residual tolerance cannot restore a lost
+magnitude. Keep a separate binary exponent through the outer weights.
+[`BinaryScale` and `Accumulate`](../design/numerics.md#41-custom-coefficient-types)
+separate real scaling operations inherited by complex coefficients from
+the choice of accumulator. This extends the intermediate range without
+changing mantissa precision or requiring a new math backend. Arithmetic
+before contraction retains its [existing limits](../design/numerics.md#42-limits).
+
+### State sums and normalized expectations
+
+Use ordered child IDs to find candidate sums, then compare weights.
+Assigning query-wide IDs to each sum weight required a linear search
+through previous weights. With 4,096 binary product states weighted
+2 through 4,097, this change reduced coefficient comparisons from
+8,398,848 to 12,288. Checking the last mismatch first avoids repeatedly
+scanning common prefixes. The [remaining worst case](../future-work/evaluation-improvements.md#3-natural-state-collection-overhead)
+concerns many sums sharing the same structure.
+
+Share evaluation for one [normalized expectation](../design/normalization.md).
+For the six-site chain above with two pending Hamiltonian actions, sharing
+reduced the median query time from 298 to 238 µs and peak additional Rust
+allocation from 117,568 to 78,256 bytes. Explicitly materializing the state
+before two independent contractions used 58,760 bytes but took 262 µs.
+This comparison used `4c8d9b6` and `8166286`, with five process medians of
+five timed batches each.
+
+A pending action is visible in the syntax tree. Its absence cannot certify
+that a sum has been collected. Removing the redundant action flags reduced
+the measured size of `LocalState<u8,u8,f64>` from 16 to 8 bytes and
+`State<usize,u8,u8,f64>` from 32 to 24 bytes between `682dc8b` and
+`0da512a`. These sizes depend on the target and compiler.
+
+### Empty tensor subtrees
+
+Use the stored factor count for [dimension and traversal](../design/hilbert-space.md#9-public-apis).
+A tensor built by repeatedly pairing a unit with itself has no leaves
+but exponentially many paths. Skip descent when the tensor is visited.
+Filtering each child before pushing it roughly doubled traversal time
+for 5,000 flat factors. Checking tensors on visit restored the original
+cost. With one spin-half factor between two depth-21 shared units,
+enumerating the two basis states fell from 11.21 ms to 0.20 µs
+(`8166286` to `682dc8b`). Geometry still sees every direct child.
+
+## Measurement provenance
+
+The December 2026 comparisons used Rust 1.99.1 in release mode. The
+original reports, local operator probe and CSV samples are preserved in
+Git revision `0da512a73e754f3e6837c7b4f601a450988f6d43`. The historical
+probe can measure the checkout in the current working directory. Run
+from its repository root with the same toolchain and dependency lock
+for each comparison.
+
+```sh
+probe=$(mktemp -d)
+git archive 0da512a73e754f3e6837c7b4f601a450988f6d43:docs/plans/code-structure/perf-02 | tar -xf - -C "$probe"
+sh "$probe/run.sh" local
+sh "$probe/run.sh" workflows
+```
+
+The extracted directory also contains the historical results. The
+[regression checks](../design/verification.md#22-evaluation-and-resource-regressions)
+use operation counts and invariants so they remain useful across targets.

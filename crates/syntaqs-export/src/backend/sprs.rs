@@ -1,13 +1,19 @@
 use crate::{
     ExportError,
     backend::{MatrixBuilder, MatrixStorage, VectorStorage, reserve},
+    matrix::metadata::Storage,
 };
 use sprs::{CsMat, CsVec};
 
 impl<C> VectorStorage<C> for CsVec<C> {
+    fn validate_dimension(_: usize) -> Result<(), ExportError> {
+        // Only the stored entries need allocation.
+        Ok(())
+    }
+
     fn build(
         dimension: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = super::FlatEntry<C>>,
     ) -> Result<Self, ExportError> {
         let mut indices = Vec::new();
         let mut values = Vec::new();
@@ -30,6 +36,7 @@ pub(crate) struct SparseBuilder<C> {
 }
 
 impl<C> MatrixStorage<C> for CsMat<C> {
+    const STORAGE: Storage = Storage::Csc;
     type Builder = SparseBuilder<C>;
     fn builder(dimension: usize) -> Result<Self::Builder, ExportError> {
         let pointers = dimension.checked_add(1).ok_or(ExportError::SizeOverflow)?;
@@ -50,7 +57,7 @@ impl<C> MatrixBuilder<C> for SparseBuilder<C> {
     fn column(
         &mut self,
         col: usize,
-        entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,
+        entries: impl ExactSizeIterator<Item = super::FlatEntry<C>>,
     ) -> Result<(), ExportError> {
         if col >= self.dimension || col != self.indptr.len() - 1 {
             return Err(ExportError::InvalidShape);

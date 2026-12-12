@@ -282,7 +282,15 @@ macro_rules! precision_tests {
                 assert!(family.context().is_compatible_with(&ab));
                 assert!(family.operators()[0].space().is_none());
                 assert!(family.clone().context().shares_node_with(&ab));
-                assert!(OperatorFamily::new_in([placed], &ab).is_ok());
+                let explicit = OperatorFamily::new_in([placed], &ab).unwrap();
+                let selected = explicit.select(&[0, 0]).unwrap();
+                assert!(selected.family().context().shares_node_with(&ab));
+                assert!(selected.family().iter().all(|op| op.space().is_none()));
+                let gram = selected
+                    .family()
+                    .gram(&NumericalOptions::default())
+                    .unwrap();
+                assert!(gram.values().iter().all(|&x| x == C::new(1., 0.)));
                 assert!(matches!(
                     OperatorFamily::new([
                         Placed::zero().bind(&a).unwrap(),
@@ -518,12 +526,14 @@ macro_rules! precision_tests {
 precision_tests!(single, f32);
 precision_tests!(double, f64);
 
-#[test]
-fn primitives_and_indices_need_neither_clone_nor_dimension_or_state_capabilities() {
+mod minimal {
+    use super::*;
+    std::thread_local! {
+        static PRODUCTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
     use syntaqs_core::{
         algebra::Adjoint, algebra::HomogeneousParity, algebra::Identity, algebra::Parity,
-        algebra::ParityOperator, algebra::Product, algebra::Trace,
-        expression::parts::linear_combination::LinearCombination,
+        algebra::Product, algebra::Trace, expression::parts::linear_combination::LinearCombination,
     };
 
     #[derive(PartialEq)]
@@ -540,6 +550,7 @@ fn primitives_and_indices_need_neither_clone_nor_dimension_or_state_capabilities
     impl Product<C> for Primitive {
         type Term = Self;
         fn product(&self, rhs: &Self) -> LinearCombination<Self, C> {
+            PRODUCTS.set(PRODUCTS.get() + 1);
             LinearCombination::primitive(Self(self.0 ^ rhs.0))
         }
     }
@@ -559,82 +570,112 @@ fn primitives_and_indices_need_neither_clone_nor_dimension_or_state_capabilities
             Parity::Even
         }
     }
-    impl ParityOperator for Primitive {
-        fn parity_operator() -> Self {
-            Self(0)
+    #[test]
+    fn selection_never_evaluates_unselected_products() {
+        let x = Local::primitive(Primitive(1));
+        let family = OperatorFamily::new([x.clone(), &x * &x]).unwrap();
+        PRODUCTS.set(0);
+        let selected = family.select(&[0, 0]).unwrap();
+        let gram = selected
+            .family()
+            .gram(&NumericalOptions::default())
+            .unwrap();
+        assert!(gram.values().iter().all(|&v| v == C::new(1., 0.)));
+        // Only the four ordered overlaps of the two selected primitives.
+        assert_eq!(PRODUCTS.get(), 4);
+    }
+
+    #[test]
+    fn gram_collects_each_operand_once_per_side() {
+        let x = Local::primitive(Primitive(1));
+        let n = 8;
+        for inputs in [
+            vec![&x * &x; n],
+            (1..=n)
+                .map(|i| &x * &Local::primitive(Primitive(i as u8)))
+                .collect(),
+        ] {
+            let family = OperatorFamily::new(inputs).unwrap();
+            PRODUCTS.set(0);
+            family.gram(&NumericalOptions::default()).unwrap();
+            assert_eq!(PRODUCTS.get(), 2 * n + n * n);
         }
     }
-    let x = Local::primitive(Primitive(1));
-    let options = NumericalOptions::<f64>::default();
-    let local = OperatorFamily::new([x.clone(), Local::identity()]).unwrap();
-    assert!(local.validate(&options).unwrap().passed());
-    assert!(local.project(&x.scaled(0.3), &options).unwrap().in_span());
-    assert_eq!(local.commutant(&options).unwrap().dimension(), 4);
-    let center = local.center(&options).unwrap();
-    assert_eq!(center.center().unwrap().len(), 2);
-    assert!(center.complement().is_none());
-    let decomposition = local
-        .decompose(
-            &options,
-            &syntaqs_lie::decomposition::DecompositionOptions::default(),
-        )
-        .unwrap();
-    assert_eq!(decomposition.center().unwrap().family().len(), 2);
-    assert!(decomposition.simple_ideals().is_empty());
-    assert!(
-        local
-            .structure_constants(&options)
-            .unwrap()
-            .closure()
-            .passed()
-    );
-    assert!(
-        local
-            .orthonormalize(&options)
-            .unwrap()
-            .family()
-            .orthonormality(&options)
-            .unwrap()
-            .passed()
-    );
-    let space = HilbertSpace::factor(Index(0));
-    let placed =
-        OperatorFamily::new_in(local.iter().map(|op| op.at(&space).unwrap()), &space).unwrap();
-    assert!(placed.validate(&options).unwrap().passed());
-    assert_eq!(placed.commutant(&options).unwrap().dimension(), 4);
-    let center = placed.center(&options).unwrap();
-    assert_eq!(center.center().unwrap().len(), 2);
-    assert!(center.complement().is_none());
-    let decomposition = placed
-        .decompose(
-            &options,
-            &syntaqs_lie::decomposition::DecompositionOptions::default(),
-        )
-        .unwrap();
-    assert_eq!(decomposition.center().unwrap().family().len(), 2);
-    assert!(decomposition.simple_ideals().is_empty());
-    assert!(
-        placed
-            .structure_constants(&options)
-            .unwrap()
-            .closure()
-            .passed()
-    );
-    assert!(
-        placed
-            .orthonormalize(&options)
-            .unwrap()
-            .family()
-            .orthonormality(&options)
-            .unwrap()
-            .passed()
-    );
-    assert!(
-        placed
-            .project(&x.at(&space).unwrap().scaled(0.3), &options)
-            .unwrap()
-            .in_span()
-    );
+
+    #[test]
+    fn analysis_needs_no_clone_dimension_parity_operator_or_state_capabilities() {
+        let x = Local::primitive(Primitive(1));
+        let options = NumericalOptions::<f64>::default();
+        let local = OperatorFamily::new([x.clone(), Local::identity()]).unwrap();
+        assert!(local.validate(&options).unwrap().passed());
+        assert!(local.project(&x.scaled(0.3), &options).unwrap().in_span());
+        assert_eq!(local.commutant(&options).unwrap().dimension(), 4);
+        let center = local.center(&options).unwrap();
+        assert_eq!(center.center().unwrap().len(), 2);
+        assert!(center.complement().is_none());
+        let decomposition = local
+            .decompose(
+                &options,
+                &syntaqs_lie::decomposition::DecompositionOptions::default(),
+            )
+            .unwrap();
+        assert_eq!(decomposition.center().unwrap().family().len(), 2);
+        assert!(decomposition.simple_ideals().is_empty());
+        assert!(
+            local
+                .structure_constants(&options)
+                .unwrap()
+                .closure()
+                .passed()
+        );
+        assert!(
+            local
+                .orthonormalize(&options)
+                .unwrap()
+                .family()
+                .orthonormality(&options)
+                .unwrap()
+                .passed()
+        );
+        let space = HilbertSpace::factor(Index(0));
+        let placed =
+            OperatorFamily::new_in(local.iter().map(|op| op.at(&space).unwrap()), &space).unwrap();
+        assert!(placed.validate(&options).unwrap().passed());
+        assert_eq!(placed.commutant(&options).unwrap().dimension(), 4);
+        let center = placed.center(&options).unwrap();
+        assert_eq!(center.center().unwrap().len(), 2);
+        assert!(center.complement().is_none());
+        let decomposition = placed
+            .decompose(
+                &options,
+                &syntaqs_lie::decomposition::DecompositionOptions::default(),
+            )
+            .unwrap();
+        assert_eq!(decomposition.center().unwrap().family().len(), 2);
+        assert!(decomposition.simple_ideals().is_empty());
+        assert!(
+            placed
+                .structure_constants(&options)
+                .unwrap()
+                .closure()
+                .passed()
+        );
+        assert!(
+            placed
+                .orthonormalize(&options)
+                .unwrap()
+                .family()
+                .orthonormality(&options)
+                .unwrap()
+                .passed()
+        );
+        assert!(
+            placed
+                .project(&x.at(&space).unwrap().scaled(0.3), &options)
+                .unwrap()
+                .in_span()
+        );
+    }
 }
 
 #[test]

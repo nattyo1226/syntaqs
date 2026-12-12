@@ -23,9 +23,12 @@ Public analysis types are defined under `family`, `representation`, `invariant`,
 `OperatorFamily<E>` uses the sealed `FamilyExpression` adapter for core's
 `LocalOperator<O,Complex<R>>` and `Operator<I,O,Complex<R>>`, with R=f32/f64.
 Primitives supply Product, Adjoint, Trace, Identity, and PartialEq; placed inputs
-also use core's parity traits and `I: Ord`. No Clone on primitives or indices,
+also require `HomogeneousParity` and `I: Ord`. They need no `ParityOperator`.
+No Clone on primitives or indices,
 Dimension, state type, state basis, or physical matrix export is required.
-The metric is fixed normalized HS, `Tr(A†B)/D`.
+The metric is fixed normalized HS, `Tr(A†B)/D`. Placed operators use
+[scaled core contractions](numerics.md#4-composite-contraction-arithmetic)
+with `R: BinaryScale` for both supported precisions.
 
 `new(inputs)` rejects empty input and preserves order and original expression
 handles. Local context is `()`. For placed operators it selects the first
@@ -39,6 +42,11 @@ do not bypass context checks. Targets obey the same checks.
 
 Construction does not require mathematical validity. `gram(&options)` evaluates
 the full complex `G[i,j]=<B_i,B_j>` and retains the family, options, and norms.
+Gram construction prepares the ordered family once on the left, then prepares
+each right operand once for its column. Both triangles are evaluated and
+checked for finite entries independently. Prepared data lives only for this
+query.
+
 `GramMatrix::validate()` and `OperatorFamily::validate(&options)` return
 `FamilyValidation`: ordered checks of `||B_i-B_i†||` at scale `||B_i||`, and an
 `IndependenceReport`. No closure or Lie-algebra validity is claimed.
@@ -54,6 +62,14 @@ Gram entries against norm-product scales, rejects singularity under the Gram
 cutoff, and retains an LU factorization. It does not apply the separate SVD rank
 cutoff to Gram eigenvalues. There is no pseudoinverse, input removal, custom
 metric, validated-family flag, or automatic caching.
+
+[Gram analysis](../../crates/syntaqs-lie/src/family/gram.rs) computes the
+eigenvectors, eigenvalues and rank of the real Gram matrix together.
+Diagnostics can report a dependent family. Coordinate solves and basis
+changes require Hermiticity, real Gram entries within tolerance and full
+rank, checked in that order. A basis change uses the input eigenvectors
+directly and requires no LU. The output has its own Gram matrix and
+independent validation. No spectrum is cached across operations.
 
 Gram matrices, factorizations, coordinates, projections, and validation reports
 borrow the originating immutable family. Coordinates follow its input order;
@@ -145,10 +161,19 @@ bracket's normalized HS norm as scale. Nonclosed candidates return failed checks
 dependent and non-Hermitian candidates must first be diagnosed with `validate`.
 No inputs are removed and no pseudoinverse is used.
 
+Lie checks family bindings before invoking core and applies the factor `-i`.
+Core's `commutator_in` validates both operands against the explicit space,
+which replaces earlier bindings, and returns the ordinary commutator bound to
+that space. Core chooses between sparse collection and symbolic evaluation.
 For placed closure targets with two overlapping sparse sums, core can collect
 the bracket once using an index of term support. It skips disjoint commuting
 pairs and keeps disjoint odd–odd pairs in a graded space. Other targets
 follow the symbolic evaluation path.
+
+The internal cross-crate operations also include `collect_terms_compact` for
+local reconstruction and `prepare_hs_against_in` for placed contractions.
+The latter uses the explicit space and returns one overlap per left operand
+in input order, including duplicates. Preparation lasts for one query.
 
 Closure prepares the basis once for the Gram right-hand sides. For each
 ordered bracket it prepares the target once and contracts it against every
@@ -175,6 +200,8 @@ All claims of closure are relative to the recorded numerical tolerances.
 real matrix has one row per original input and at least one column; rectangular
 and singular transforms are allowed. `select(indices)` constructs the equivalent
 selection matrix, preserving requested order and allowing repeated indices.
+It copies only the selected handles and retains the family context. An unbound
+input stays unbound inside the selected family.
 Neither operation demands Hermiticity, independence, or closure.
 `FamilyTransform` owns the new family, borrows its source, and retains `U`.
 It preserves the common context and supports reconstruction through its columns.
@@ -188,6 +215,16 @@ signs and ordering within degenerate eigenspaces are not prescribed.
 norm of complex `G-I`, checked with the residual tolerance at scale `sqrt(n)`.
 Its `passed()` requires all these checks to pass. Closure is not required.
 
+Both basis changes validate the reconstructed operators for Hermiticity
+and independence. For orthonormalization the returned family must pass
+`orthonormality` with the original settings. For orthogonalization, form
+the off-diagonal entries of the output Gram matrix divided by the product
+of the two corresponding norms. The Frobenius norm of these entries must
+pass the residual check at scale `sqrt(n)`. This checks angles independently
+of column length. A failed residual returns `LieError::ConstraintResidual`
+with its measured value and bound. Neither operation retries with altered
+tolerances or automatically reorthogonalizes the output.
+
 ## 6. Adjoint commutant and center
 
 `AdjointRepresentation::commutant()` solves the real homogeneous equations
@@ -199,10 +236,14 @@ invertible basis transformation `U`, its matrix subspace transforms by
 `C_new=U^-1 C_old U`. Individual SVD basis matrices are not prescribed.
 This is distinct from a physical-operator centralizer and from the smaller
 symmetric commuting subspace. In particular an n-dimensional abelian algebra
-has a full n²-dimensional real commutant.
+has a full n²-dimensional real commutant. When all adjoint entries are
+exactly zero, the solver emits row-major matrix units directly. Diagnostics
+still use the original n³ by n² shape, cutoff, zero singular values and one
+zero residual per unit. Nonzero inputs follow the general path even when
+the numerical rank is zero.
 
 Center extraction constructs internal normalized-HS orthonormal coordinates
-from one Gram evaluation. With that matrix `G`, the retained forward
+from one input Gram evaluation. With that matrix `G`, the retained forward
 transform `U` obeys `U^T G U=I`, and its inverse is `V=U^T G`. Generators
 and action coordinates both transform:
 `ad'_j=V (sum_i U[i,j] ad_i) U`. The common-kernel SVD stacks these transformed
@@ -220,6 +261,13 @@ family. Absent coordinate matrices retain n rows and zero columns. No empty
 transforms and centrality checks in original coordinates. In the accepted
 Hermitian compact domain, this complement is the semisimple part; `decompose`
 performs its simple-ideal splitting separately.
+
+Before returning a split, `center()` validates each nonempty reconstructed
+family at its own dimension. When both exist, it combines their squared
+Gram defects with the two cross blocks of HS overlaps to check the joint
+Gram defect at scale `sqrt(n)`. A component residual uses index 0 for the
+center and 1 for the complement. A joint residual uses index 0 and a
+distinct operation name.
 
 Family convenience methods `commutant(options)` and `center(options)` require
 Hermiticity, independence, and closure before obtaining the adjoint representation.
@@ -257,8 +305,10 @@ settings. `DecompositionOptions` contains a caller-supplied u64 seed and a finit
 positive `max_attempts` budget; defaults are seed zero and 32 attempts. A zero
 budget errors even for purely abelian input.
 
-The center-first algorithm reuses `CenterSplit` and its retained internal center
-and complementary axes. Let `A_k` be the adjoints of an internal HS-orthonormal
+The center-first algorithm shares the coordinate analysis used by
+`center()`. It reconstructs and checks the fixed center once before sampling
+and uses the complementary axes directly. Let `A_k` be the adjoints of an
+internal HS-orthonormal
 family, and let `Q` contain orthonormal columns for a subspace. Its own generator
 adjoints in component coordinates are
 `Q^T (sum_k Q[k,j] A_k) Q`. Apply this formula first to the semisimple complement,
@@ -297,11 +347,21 @@ Map candidate eigenspace columns back to the full internal orthonormal family.
   symmetric commutant indicates an incomplete split, even if all other checks
   pass. Both restrictions retain SVD rank/cutoff diagnostics.
 
-Failed invariants and restricted constraint residuals reject the candidate and
-retry. Invalid/nonfinite numerical data and backend failures remain immediate
-errors. Exhausting the finite budget returns `DecompositionExhausted`, with the
-seed and every failed `DecompositionAttempt`; no incomplete result is returned
-as a successful decomposition. Purely abelian input bypasses sampling and
+A sample succeeds only after coordinate validation and reconstruction
+of all its simple ideals. Failed invariants, restricted constraint residuals,
+and finite candidate failures of Hermiticity, independence or orthonormality
+reject the sample. The next attempt draws fresh coefficients. The accepted
+components are the actual checked expressions.
+
+`DecompositionAttempt::validation` records internal coordinate checks. A
+passing coordinate report can coexist with a reconstruction failure. Inspect
+`failure` for the final decision. A failed reconstructed rank uses
+`DecompositionFailure::Validation`. Hermiticity and orthonormality residuals
+retain the check, operation and zero-based ideal index in
+`DecompositionFailure::ConstraintResidual`. Invalid inputs, nonfinite data,
+backend errors and fixed center failures propagate immediately.
+Exhausting the finite budget returns `DecompositionExhausted` with the seed
+and every failed `DecompositionAttempt`. Purely abelian input bypasses sampling and
 returns the full center with zero simple ideals, after centrality and full-span
 validation. No empty operator family is constructed.
 
@@ -317,7 +377,7 @@ The collected expressions are checked for Hermiticity, independence, and
 orthonormality. Display renders their stored syntax.
 [Expression formatting](expression-formatting.md#1-scope-and-type-bounds).
 Component `orthogonalize`/`orthonormalize` methods compose the new transformation
-with the retained source coordinates.
+with the retained source coordinates and validate the final collected expressions.
 
 Numerical settings govern validity. In particular family decomposition inherits
 the projection/closure residual evaluator described above: cancellation in some
@@ -331,9 +391,11 @@ component order or eigenvectors; compare component spans/projectors and invarian
 
 Numerical [kernel tests](../../crates/syntaqs-lie/src/numerical/kernels/tests.rs)
 cover solves, complete right nullspaces including wide/empty matrices, symmetric
-spectra, Gram cutoffs, tolerance overrides, and invalid numerical data at both
-precisions. This section owns feature-specific verification targets; workspace
-commands, native linkage checks, and CI coverage are in [verification](verification.md).
+spectra, tolerance overrides, and invalid numerical data at both precisions.
+[Gram tests](../../crates/syntaqs-lie/src/family/gram/tests.rs) check independent
+rank cutoffs, equality at the threshold, the angular defect, and the numbers
+of input and output spectral analyses and LU factorizations. For workspace
+commands, native linkage checks and CI coverage, see [verification](verification.md).
 
 [Public family tests](../../crates/syntaqs-lie/tests/operator_family.rs) compare
 against independent small matrices at both precisions, covering nonorthonormal
@@ -377,7 +439,9 @@ spectral grouping. Local and placed identity centers and simple-ideal generators
 exercise unit scale omission. Default-tolerance shears and cyclic changes with explicit
 residual overrides are both covered. Internal tests inject an accidental spectral
 collision, verify retry/exhaustion behavior, and reject invariant unsplit direct
-sums and nonideal partitions. Capability tests also exercise decomposition
+sums and nonideal partitions. [Controlled reconstruction tests](../../crates/syntaqs-lie/src/decomposition/spectral/tests.rs)
+exercise recovery, exhaustion and immediate rejection of nonfinite data
+without relying on a provider-specific eigensystem. Capability tests also exercise decomposition
 without primitive/index Clone, Dimension, or state traits.
 
 [Higher-dimensional decomposition tests](../../tests/tests/lie_decomposition.rs)

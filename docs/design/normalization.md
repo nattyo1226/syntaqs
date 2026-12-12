@@ -1,6 +1,6 @@
 # Norms, state normalization, and normalized expectations
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 `syntaqs-normalize` scales a state to unit norm or divides its expectation by its
 self-inner-product. These are distinct operations: normalization needs a square
@@ -43,6 +43,15 @@ Composite space/evaluation errors become
 as source.
 
 Normalized expectations divide the expectation by the full self-inner-product and require `Divide`, but not square roots, real-part extraction, or real embedding. Complex division follows [numerics](numerics.md). An explicit ambient space overrides an operator's existing binding.
+
+Each normalized expectation evaluates the input state once. Core prepares
+the local self-inner-product first and defers the operator action until
+normalize accepts the denominator. For composite states, constructing the
+action with `act` or `act_in` validates the space first. Core computes the
+numerator and reuses the evaluated left state and its sum identities for
+the denominator. An invalid placement therefore takes precedence over
+a zero norm. The normalization extension owns the zero check and division.
+Prepared data stays within the query.
 
 Import extension traits from `syntaqs_normalize::norm` and `syntaqs_normalize::expectation`, or from its prelude. `NormalizationError` is defined at the crate root. Core has no libm feature; its algebra APIs, squared norms, and scalar division work without the normalization crate. Quotients by nonzero self-inner-products can be computed explicitly; the convenience trait for expectations without square roots still belongs to normalize.
 

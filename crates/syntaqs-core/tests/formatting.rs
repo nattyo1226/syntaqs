@@ -460,7 +460,7 @@ fn sink_errors_propagate_without_formatting_later_leaves() {
 }
 
 #[test]
-fn debug_keeps_management_fields_and_full_index() {
+fn debug_shows_delayed_actions_bindings_and_full_index() {
     #[derive(Debug)]
     struct DebugOnly;
     let opaque = LocalState::<_, DebugOnly, DebugOnly>::primitive(DebugOnly);
@@ -480,7 +480,7 @@ fn debug_keeps_management_fields_and_full_index() {
         assert!(debug.contains("Factor"));
     }
     assert!(format!("{local:?}").contains("Act"));
-    assert!(format!("{local:#?}").contains("has_action"));
+    assert!(format!("{state:#?}").contains("Act"));
     assert!(format!("{state:?}").contains("space"));
     assert!(format!("{op:#?}").contains("ambient"));
 }

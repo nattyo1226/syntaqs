@@ -91,6 +91,19 @@ pub struct Coordinates<'b, B, C, H = ()> {
     pub(crate) entries: BTreeMap<Vec<usize>, C>,
 }
 
+// Expansion validates every local digit before constructing Coordinates.
+// A flat index may fit even when the full tensor dimension does not.
+fn flat_index(digits: &[usize], local: Option<usize>) -> Result<usize, DimensionOverflow> {
+    digits.iter().try_fold(0usize, |index, &digit| {
+        let radix = local.expect("nonempty coordinate");
+        debug_assert!(digit < radix);
+        index
+            .checked_mul(radix)
+            .and_then(|n| n.checked_add(digit))
+            .ok_or(DimensionOverflow)
+    })
+}
+
 impl<'b, B, C, H> Coordinates<'b, B, C, H> {
     /// Borrows the local basis applied to every factor.
     pub fn basis(&self) -> &'b B {
@@ -116,10 +129,7 @@ impl<'b, B, C, H> Coordinates<'b, B, C, H> {
     ///
     /// This can fail while sparse entries and basis expansion remain usable.
     pub fn dim(&self) -> Result<usize, DimensionOverflow> {
-        (0..self.factor_count).try_fold(1usize, |n, _| {
-            n.checked_mul(self.dim_local.expect("nonempty factor space"))
-                .ok_or(DimensionOverflow)
-        })
+        crate::space::tensor_dimension(self.factor_count, self.dim_local.unwrap_or(1))
     }
 
     /// Returns the number of stored nonzero coordinates.
@@ -144,14 +154,18 @@ impl<'b, B, C, H> Coordinates<'b, B, C, H> {
     pub fn flat_entries(
         &self,
     ) -> impl ExactSizeIterator<Item = Result<(usize, &C), DimensionOverflow>> + '_ {
-        self.entries().map(|(digits, c)| {
-            let index = digits.iter().try_fold(0usize, |n, digit| {
-                n.checked_mul(self.dim_local.expect("nonempty coordinate"))
-                    .and_then(|n| n.checked_add(*digit))
-                    .ok_or(DimensionOverflow)
-            })?;
-            Ok((index, c))
-        })
+        self.entries()
+            .map(|(digits, c)| Ok((flat_index(digits, self.dim_local)?, c)))
+    }
+
+    /// Moves coefficients into flat entries in the same order as [`Self::flat_entries`].
+    /// Checks overflow per entry without computing the full dimension or cloning C.
+    pub fn into_flat_entries(
+        self,
+    ) -> impl ExactSizeIterator<Item = Result<(usize, C), DimensionOverflow>> {
+        let local = self.dim_local;
+        self.into_entries()
+            .map(move |(digits, c)| Ok((flat_index(&digits, local)?, c)))
     }
 
     /// Moves out the aggregated entries in basis order.
@@ -170,4 +184,39 @@ pub fn dim_state<S: Dimension>() -> Result<usize, DimensionOverflow> {
 /// This is already the operator-space dimension, not a value to square again.
 pub fn dim_op<O: Dimension>() -> Result<usize, DimensionOverflow> {
     Ok(O::dim()?.get())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn owned_flat_entries_move_nonclone_values_and_check_each_index() {
+        #[derive(Debug, PartialEq)]
+        struct Weight(u8);
+        let n = usize::BITS as usize + 1;
+        let mut leading_zero = vec![1; n];
+        leading_zero[0] = 0;
+        let coords = Coordinates {
+            basis: &(),
+            space: (),
+            factor_count: n,
+            dim_local: Some(2),
+            entries: BTreeMap::from([(leading_zero, Weight(1)), (vec![1; n], Weight(2))]),
+        };
+        assert_eq!(coords.dim(), Err(DimensionOverflow));
+        {
+            let mut borrowed = coords.flat_entries();
+            assert_eq!(borrowed.len(), 2);
+            assert_eq!(borrowed.next(), Some(Ok((usize::MAX, &Weight(1)))));
+            assert_eq!(borrowed.next(), Some(Err(DimensionOverflow)));
+        }
+        let mut owned = coords.into_flat_entries();
+        assert_eq!(owned.len(), 2);
+        assert_eq!(owned.next(), Some(Ok((usize::MAX, Weight(1)))));
+        assert_eq!(owned.len(), 1);
+        assert_eq!(owned.next(), Some(Err(DimensionOverflow)));
+        assert_eq!(owned.len(), 0);
+    }
 }

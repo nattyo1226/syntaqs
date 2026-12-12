@@ -21,6 +21,27 @@ macro_rules! precision_tests {
             }
 
             #[test]
+            fn zero_adjoint_matches_dense_nullspace_in_row_major_order() {
+                let options = NumericalOptions::<R>::default();
+                let family = OperatorFamily::new([Op::identity(), Op::primitive(SpinOp::Sz)]).unwrap();
+                let adjoint = family.structure_constants(&options).unwrap().adjoint();
+                let actual = adjoint.commutant().unwrap();
+                let dense = commutant_constraints(adjoint.matrices(), 2).unwrap();
+                let analysis = rank_nullspace(&dense, &options).unwrap();
+                let d = actual.diagnostics();
+                assert_eq!((d.rows, d.columns), dense.dim());
+                assert_eq!(d.rank, analysis.rank);
+                assert_eq!(d.singular_values, analysis.singular_values);
+                assert_eq!(d.relative_cutoff, analysis.relative_cutoff);
+                assert_eq!(d.threshold, analysis.threshold);
+                assert_eq!(d.residuals, constraint_checks(&dense, &analysis.nullspace, &options, "dense").unwrap());
+                assert_eq!(actual.dimension(), analysis.nullspace.ncols());
+                for (j, matrix) in actual.matrices().iter().enumerate() {
+                    assert!(matrix.iter().eq(analysis.nullspace.column(j).iter()));
+                }
+            }
+
+            #[test]
             fn zero_constraints_keep_per_column_residual_diagnostics() {
                 let mut options = NumericalOptions::<R>::default();
                 options.residual.absolute = 0.25;
@@ -43,13 +64,15 @@ macro_rules! precision_tests {
                     rank_relative: Some(1.),
                     ..NumericalOptions::default()
                 };
-                let constraints = array![[2., 0.], [0., 0.]];
-                let analysis = rank_nullspace(&constraints, &options).unwrap();
-                assert_eq!(analysis.rank, 0);
-                assert!(matches!(
-                    diagnostics(&constraints, &analysis, &options, "test constraints"),
-                    Err(LieError::ConstraintResidual { check, .. }) if check.measured > 0.
-                ));
+                for value in [2., 4. * options.residual.absolute] {
+                    let constraints = array![[value, 0.], [0., 0.]];
+                    let analysis = rank_nullspace(&constraints, &options).unwrap();
+                    assert_eq!(analysis.rank, 0);
+                    assert!(matches!(
+                        diagnostics(&constraints, &analysis, &options, "test constraints"),
+                        Err(LieError::ConstraintResidual { check, .. }) if check.measured > 0.
+                    ));
+                }
             }
 
             #[test]
@@ -73,7 +96,7 @@ macro_rules! precision_tests {
                 ] {
                     let pairs: Vec<_> =
                         (0..n).flat_map(|a| (a..n).map(move |b| (a, b))).collect();
-                    let full = commutant_constraints(&matrices, n);
+                    let full = commutant_constraints(&matrices, n).unwrap();
                     let expected = Array2::from_shape_fn((full.nrows(), pairs.len()), |(row, col)| {
                         let (a, b) = pairs[col];
                         let value = full[(row, a * n + b)];
@@ -182,7 +205,7 @@ macro_rules! precision_tests {
                 let symmetric = symmetric_commutant(&matrices, 5, &settings).unwrap();
                 assert_eq!(symmetric.matrices.len(), 4); // Scalar on su(2), symmetric 2x2 on the center.
                 assert_eq!(
-                    rank_nullspace(&commutant_constraints(&matrices, 5), &settings)
+                    rank_nullspace(&commutant_constraints(&matrices, 5).unwrap(), &settings)
                         .unwrap()
                         .nullspace
                         .ncols(),
@@ -194,3 +217,20 @@ macro_rules! precision_tests {
 }
 precision_tests!(single, f32);
 precision_tests!(double, f64);
+
+#[test]
+fn split_checks_cross_overlaps_even_for_individually_orthonormal_families() {
+    let settings = NumericalOptions::<f64>::default();
+    let z = LocalOperator::<SpinOp, Complex<f64>>::primitive(SpinOp::Sz).scaled(2.);
+    let part = OperatorFamily::new([z]).unwrap();
+    assert!(part.orthonormality(&settings).unwrap().passed());
+    assert!(matches!(check_split(Some(&part),Some(&part),&settings),
+        Err(LieError::ConstraintResidual{operation:"joint center and complement orthonormality", check,..}) if !check.passed()));
+}
+
+#[test]
+fn commutant_dimensions_are_checked_before_allocation() {
+    assert!(commutant_shape(1, usize::MAX).is_err());
+    assert!(commutant_shape(usize::MAX, 2).is_err());
+    assert!(commutant_constraints::<f64>(&[array![[1.]]], 1 << (usize::BITS / 4)).is_err());
+}

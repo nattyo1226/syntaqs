@@ -154,9 +154,15 @@ fn check_three_level<T: Real>(kind: syntaqs_core::space::TensorKind) {
     assert!(expanded.space().shares_node_with(state.space()));
     let coords = expanded.coordinates(&Canonical).unwrap();
     assert_values(state_vector(&coords), reference);
-    assert_values(
-        state_vector(&state.coordinates(&NonOrthogonal).unwrap()),
-        state_vector(&coords),
+    let nonorthogonal = state.coordinates(&NonOrthogonal).unwrap();
+    assert_values(state_vector(&nonorthogonal), state_vector(&coords));
+    let borrowed: Vec<_> = nonorthogonal
+        .flat_entries()
+        .map(|entry| entry.map(|(i, c)| (i, *c)))
+        .collect();
+    assert_eq!(
+        nonorthogonal.into_flat_entries().collect::<Vec<_>>(),
+        borrowed
     );
     assert_complex(
         expanded.inner_product(&expanded).unwrap(),

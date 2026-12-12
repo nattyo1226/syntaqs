@@ -28,18 +28,17 @@ pub struct LadderBasis;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MajoranaBasis;
 
+impl OccupationBasis {
+    const MEMBERS: [FermionState; 2] = [FermionState::Empty, FermionState::Occupied];
+}
+
 impl BasisElements<FermionState> for OccupationBasis {
     fn index(&self, primitive: &FermionState) -> Option<usize> {
-        Some(match primitive {
-            FermionState::Empty => 0,
-            FermionState::Occupied => 1,
-        })
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<FermionState> {
-        [FermionState::Empty, FermionState::Occupied]
-            .get(index)
-            .copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -49,21 +48,20 @@ impl<C: One> Basis<FermionState, C> for OccupationBasis {
     }
 }
 
+impl LadderBasis {
+    const MEMBERS: [FermionOperator; 4] = {
+        use FermionOperator::*;
+        [I, Annihilate, Create, Number]
+    };
+}
+
 impl BasisElements<FermionOperator> for LadderBasis {
     fn index(&self, primitive: &FermionOperator) -> Option<usize> {
-        use FermionOperator::*;
-        match primitive {
-            I => Some(0),
-            Annihilate => Some(1),
-            Create => Some(2),
-            Number => Some(3),
-            _ => None,
-        }
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<FermionOperator> {
-        use FermionOperator::*;
-        [I, Annihilate, Create, Number].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -74,30 +72,33 @@ where
     fn expand_indices(&self, primitive: &FermionOperator) -> LinearCombination<usize, C> {
         use FermionOperator::*;
         use LinearCombination as Lc;
+        let slot = |member| self.index(&member).expect("basis member");
         match primitive {
-            Mx => Lc::primitive(1) + Lc::primitive(2),
-            My => Lc::term(imaginary(-C::one()), 1) + Lc::term(imaginary(C::one()), 2),
-            Mz => Lc::primitive(0) + Lc::term(-(C::one() + C::one()), 3),
-            _ => Lc::primitive(self.index(primitive).expect("basis primitive")),
+            Mx => Lc::primitive(slot(Annihilate)) + Lc::primitive(slot(Create)),
+            My => {
+                Lc::term(imaginary(-C::one()), slot(Annihilate))
+                    + Lc::term(imaginary(C::one()), slot(Create))
+            }
+            Mz => Lc::primitive(slot(I)) + Lc::term(-(C::one() + C::one()), slot(Number)),
+            _ => Lc::primitive(slot(*primitive)),
         }
     }
 }
 
+impl MajoranaBasis {
+    const MEMBERS: [FermionOperator; 4] = {
+        use FermionOperator::*;
+        [I, Mx, My, Mz]
+    };
+}
+
 impl BasisElements<FermionOperator> for MajoranaBasis {
     fn index(&self, primitive: &FermionOperator) -> Option<usize> {
-        use FermionOperator::*;
-        match primitive {
-            I => Some(0),
-            Mx => Some(1),
-            My => Some(2),
-            Mz => Some(3),
-            _ => None,
-        }
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<FermionOperator> {
-        use FermionOperator::*;
-        [I, Mx, My, Mz].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -108,11 +109,12 @@ where
     fn expand_indices(&self, primitive: &FermionOperator) -> LinearCombination<usize, C> {
         use FermionOperator::*;
         use LinearCombination as Lc;
+        let slot = |member| self.index(&member).expect("basis member");
         match primitive {
-            Annihilate => Lc::term(half(), 1) + Lc::term(imaginary(half()), 2),
-            Create => Lc::term(half(), 1) + Lc::term(imaginary(-half::<C>()), 2),
-            Number => Lc::term(half(), 0) + Lc::term(-half::<C>(), 3),
-            _ => Lc::primitive(self.index(primitive).expect("basis primitive")),
+            Annihilate => Lc::term(half(), slot(Mx)) + Lc::term(imaginary(half()), slot(My)),
+            Create => Lc::term(half(), slot(Mx)) + Lc::term(imaginary(-half::<C>()), slot(My)),
+            Number => Lc::term(half(), slot(I)) + Lc::term(-half::<C>(), slot(Mz)),
+            _ => Lc::primitive(slot(*primitive)),
         }
     }
 }

@@ -13,7 +13,15 @@ use syntaqs_spin_half::{
     state::SpinHalfState as Ket,
 };
 
-trait Real: Num + Copy + Neg<Output = Self> + Debug + FromPrimitive + ToPrimitive {
+trait Real:
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
+    + Copy
+    + Neg<Output = Self>
+    + Debug
+    + FromPrimitive
+    + ToPrimitive
+{
     const TOLERANCE: f64;
 }
 impl Real for f32 {

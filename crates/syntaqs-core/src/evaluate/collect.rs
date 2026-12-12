@@ -1,4 +1,4 @@
-//! Explicit exact collection, separate from ordinary expression construction/evaluation.
+//! Reconstruct expression syntax from collected local terms or placed blocks.
 
 use alloc::vec::Vec;
 use core::ops::{Mul, Neg};
@@ -8,43 +8,7 @@ use num_traits::{Num, NumCast, One, Zero};
 use crate::{
     Adjoint, Conjugate, ExpressionError, HilbertSpace, HomogeneousParity, Identity, LocalOperator,
     Operator, Product,
-    expression::{
-        local::OperatorNode,
-        traversal::{LinearTerms, operator_handle_view},
-    },
 };
-
-fn equal_primitive<O: PartialEq, C>(
-    left: &LocalOperator<O, C>,
-    right: &LocalOperator<O, C>,
-) -> bool {
-    match (left.node(), right.node()) {
-        (OperatorNode::Primitive(a), OperatorNode::Primitive(b)) => a == b,
-        _ => unreachable!("collected primitive handles"),
-    }
-}
-
-fn local_terms<O, C>(op: &LocalOperator<O, C>) -> Vec<(C, LocalOperator<O, C>)>
-where
-    C: Clone + Zero + One + Mul<Output = C> + Conjugate<Output = C>,
-    O: PartialEq + Product<C, Term = O> + Adjoint<C, Term = O>,
-{
-    let evaluated = op.evaluate();
-    let mut terms: Vec<(C, LocalOperator<O, C>)> = Vec::new();
-    for (coefficient, primitive) in LinearTerms::new(&evaluated, operator_handle_view) {
-        let coefficient = coefficient.unwrap_or_else(C::one);
-        if let Some((previous, _)) = terms
-            .iter_mut()
-            .find(|(_, op)| equal_primitive(op, primitive))
-        {
-            *previous = previous.clone() + coefficient;
-        } else {
-            terms.push((coefficient, primitive.clone()));
-        }
-    }
-    terms.retain(|(coefficient, _)| !coefficient.is_zero());
-    terms
-}
 
 impl<O, C> LocalOperator<O, C> {
     /// Evaluates products/adjoints and combines equal natural primitives.
@@ -57,7 +21,9 @@ impl<O, C> LocalOperator<O, C> {
         C: Clone + Zero + One + Mul<Output = C> + Conjugate<Output = C>,
         O: PartialEq + Product<C, Term = O> + Adjoint<C, Term = O>,
     {
-        Self::sum(local_terms(self).into_iter().map(|(c, op)| op.scaled(c)))
+        Self::sum(self.evaluated_terms().terms().iter().map(|(c, op)| {
+            Self::from_shared(op.clone()).into_scaled(c.clone().unwrap_or_else(C::one))
+        }))
     }
 
     /// Collects natural primitives and omits scales that are exactly one.
@@ -69,13 +35,12 @@ impl<O, C> LocalOperator<O, C> {
         O: PartialEq + Product<C, Term = O> + Adjoint<C, Term = O>,
     {
         let one = C::one();
-        Self::sum(local_terms(self).into_iter().map(|(coefficient, op)| {
-            if coefficient == one {
-                op
-            } else {
-                op.into_scaled(coefficient)
-            }
-        }))
+        Self::sum(self.evaluated_terms().terms().iter().map(
+            |(coefficient, op)| match coefficient {
+                Some(c) if c != &one => Self::from_shared(op.clone()).into_scaled(c.clone()),
+                _ => Self::from_shared(op.clone()),
+            },
+        ))
     }
 }
 
@@ -115,6 +80,24 @@ where
         + Product<Complex<R>, Term = O>
         + Adjoint<Complex<R>, Term = O>,
 {
+    /// Returns the ordinary commutator bound to the explicit ambient space.
+    /// As with binding, the space replaces existing bindings and must contain
+    /// every referenced factor. Use a symbolic product difference whenever
+    /// sparse collection cannot safely skip commuting pairs.
+    #[doc(hidden)]
+    pub fn commutator_in(
+        &self,
+        rhs: &Self,
+        ambient: &HilbertSpace<I>,
+    ) -> Result<Self, ExpressionError> {
+        let left = self.bind(ambient)?;
+        let right = rhs.bind(ambient)?;
+        match left.sparse_commutator(&right, ambient) {
+            Some(collected) => Ok(collected),
+            None => left.commutator(&right),
+        }
+    }
+
     /// Collects the ordinary commutator when both operands evaluate to single
     /// overlapping sparse blocks. Uses the validated explicit ambient space.
     /// Returns `None` when the caller should evaluate its symbolic commutator.
@@ -127,17 +110,18 @@ where
     ) -> Result<Option<Self>, ExpressionError> {
         self.validate(ambient)?;
         rhs.validate(ambient)?;
-        Ok(super::operator::EvaluatedOperator::commutator(
-            &self.expression,
-            &rhs.expression,
-            ambient,
-        )
-        .map(|evaluated| {
-            let factors: Vec<_> = ambient.leaves().collect();
-            Self {
-                expression: evaluated.expression(&factors),
-                ambient: Some(ambient.clone()),
-            }
-        }))
+        Ok(self.sparse_commutator(rhs, ambient))
+    }
+
+    // Both operands have already been validated against ambient.
+    fn sparse_commutator(&self, rhs: &Self, ambient: &HilbertSpace<I>) -> Option<Self> {
+        super::operator::EvaluatedOperator::commutator(&self.expression, &rhs.expression, ambient)
+            .map(|evaluated| {
+                let factors: Vec<_> = ambient.leaves().collect();
+                Self {
+                    expression: evaluated.expression(&factors),
+                    ambient: Some(ambient.clone()),
+                }
+            })
     }
 }

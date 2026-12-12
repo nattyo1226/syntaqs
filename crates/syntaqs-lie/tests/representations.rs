@@ -287,6 +287,28 @@ macro_rules! precision_tests {
             }
 
             #[test]
+            fn ill_conditioned_center_and_transform_cannot_silently_fail_orthonormality() {
+                type Local = Op;
+                let z = Local::primitive(SpinOp::Sz).scaled(2.);
+                let family = OperatorFamily::new([
+                    z.clone(),
+                    &z + Local::identity().scaled(if R::EPSILON > 1e-10 { 0.02 } else { 1e-4 }),
+                ])
+                .unwrap();
+                let options = NumericalOptions::<R>::default();
+                assert!(family.validate(&options).unwrap().passed());
+                // The size of the roundoff depends on LAPACK. A successful operation must
+                // pass the same test on its actual output, regardless of eigenvector signs.
+                let verify = |result: Result<OperatorFamily<Local>, LieError<R>>| match result {
+                    Ok(output) => assert!(output.orthonormality(&options).unwrap().passed()),
+                    Err(LieError::ConstraintResidual { check, .. }) => assert!(!check.passed()),
+                    Err(other) => panic!("unexpected error: {other:?}"),
+                };
+                verify(family.orthonormalize(&options).map(|t| t.family().clone()));
+                verify(family.center(&options).map(|s| s.center().unwrap().clone()));
+            }
+
+            #[test]
             fn transform_selection_and_orthogonalization_retain_coordinates() {
                 let f = family();
                 let u = array![[2., 1., 0.], [0., 1., 1.], [1., 0., 2.]];

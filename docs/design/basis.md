@@ -14,6 +14,9 @@ Core owns basis capabilities, whole-expression expansion, composite bases, and c
 A basis value such as `CartesianBasis` has one member order for each primitive
 type it supports. Calls such as `SzBasis.element(0)` need only `BasisElements`
 in scope. Each expansion implementation supplies the numeric bounds it needs.
+Each built-in spin and fermion basis defines its order in a single member
+array. Element lookup and reverse lookup use that array. Expansion rules
+refer to basis members by name when selecting their coordinates.
 
 | Processing | State primitive `S` | Operator primitive `O` |
 | --- | --- | --- |
@@ -172,9 +175,10 @@ All return `Result<_,BasisError>`, applying the same local basis to all factors 
 State evaluation collects natural-state terms using PartialEq before basis
 expansion, without primitive Product. Local state queries require coefficient
 One. Composite state queries additionally require `I: Ord` and coefficient
-`PartialEq`. Operator expansion requires Identity/Product/Adjoint. Coefficients
-need operation-specific Clone/Zero/multiplication/conjugation, and composite unit
-coefficients use One. Shared processing needs neither Float nor division, though
+`PartialEq`. Local and composite operator queries collect matching primitives before
+applying basis rules. They require `O: PartialEq + Identity`, Product and Adjoint.
+Coefficient capabilities include Clone, Zero, One, multiplication and conjugation.
+Only surviving terms invoke expansion rules. Shared processing needs neither Float nor division, though
 concrete rules and bases may. Ordinary action, inner product, and trace operate
 independently of a basis.
 
@@ -193,6 +197,7 @@ Coordinates does not retain a primitive type parameter. If B implements Basis fo
 - basis(), space(), factor_count(), and dim_local() expose basis/space/order interpretation.
 - entries() returns unique `(&[usize],&C)` in basis order, one local basis digit per ordered factor. Local expressions have one digit; zero-factor spaces an empty sequence.
 - flat_entries() yields `Result<(usize,&C),DimensionOverflow>` using rightmost-fastest mixed radix and per-entry overflow checks. The empty index is zero.
+- `into_flat_entries()` moves each coefficient without a `Clone` bound and yields `Result<(usize, C), DimensionOverflow>`. Both flat iterators report the exact remaining length and use the same checked calculation.
 - dim() checks total coordinate dimension. Retaining/enumerating entries or expanding does not need that dimension to fit; small flat indices can remain available despite global overflow.
 - len()/is_empty() describe stored entries; into_entries() moves digit sequences and coefficients out in basis order.
 

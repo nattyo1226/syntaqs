@@ -5,10 +5,7 @@ use core::ops::Neg;
 use syntaqs_core::{
     expression::error::ExpressionError, space::HilbertSpace, space::SpaceError, system::OperatorOf,
 };
-use syntaqs_geometry::{
-    geometry::chain::Chain, mapping::MappingError, mapping::SiteMapper,
-    relation::nearest_neighbor::NearestNeighbors,
-};
+use syntaqs_geometry::{geometry::chain::Chain, mapping::MappingError, mapping::SiteMapper};
 
 /// Failure to construct a spin-1 model on a site-ordered space assignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -22,15 +19,6 @@ pub enum ModelError {
     /// Placement or binding failed.
     #[error("{0}")]
     Expression(#[from] ExpressionError),
-}
-
-// Validate independently of edges and coefficients, sharing the site trees.
-fn model_space<I: Ord>(
-    chain: &Chain,
-    sites: &[HilbertSpace<I>],
-) -> Result<HilbertSpace<I>, ModelError> {
-    SiteMapper::new(chain, sites)?;
-    Ok(HilbertSpace::tensor_all(sites.iter().cloned())?)
 }
 
 /// Model constructors for the selected SpinOne system.
@@ -61,27 +49,20 @@ impl<C> SpinOneModels<SpinOne<C>> {
     where
         C: Clone + From<R> + Neg<Output = C>,
     {
-        let space = model_space(chain, sites)?;
+        let mapper = SiteMapper::new(chain, sites)?;
+        let space = HilbertSpace::tensor_all(mapper.values().iter().cloned())?;
         let axes = [
             (O::Sx, -C::from(jx)),
             (O::Sy, -C::from(jy)),
             (O::Sz, -C::from(jz)),
         ];
         let mut terms = Vec::new();
-        let mapper = SiteMapper::new(chain, sites)?;
-        for group in mapper
-            .groups(&NearestNeighbors)
-            .unwrap_or_else(|never| match never {})
-        {
-            let group = group?;
-            for pair in group.leaves_cartesian() {
-                let (left, right) = (pair[0], pair[1]);
-                for (axis, coupling) in &axes {
-                    terms.push(
-                        SpinOne::<C>::operator_product_from([(*axis, left), (*axis, right)])?
-                            .scaled(coupling.clone()),
-                    );
-                }
+        for (left, right) in mapper.nearest_neighbor_leaf_pairs() {
+            for (axis, coupling) in &axes {
+                terms.push(
+                    SpinOne::<C>::operator_product_from([(*axis, left), (*axis, right)])?
+                        .scaled(coupling.clone()),
+                );
             }
         }
         Ok(SpinOne::<C>::operator_sum(terms)?.bind(&space)?)
@@ -135,24 +116,18 @@ impl<C> SpinOneModels<SpinOne<C>> {
     where
         C: Clone + From<R> + Neg<Output = C>,
     {
-        let space = model_space(chain, sites)?;
+        let mapper = SiteMapper::new(chain, sites)?;
+        let space = HilbertSpace::tensor_all(mapper.values().iter().cloned())?;
         let minus_j = -C::from(j);
         let minus_k = -C::from(k);
         let mut terms = Vec::new();
-        let mapper = SiteMapper::new(chain, sites)?;
-        for group in mapper
-            .groups(&NearestNeighbors)
-            .unwrap_or_else(|never| match never {})
-        {
-            let group = group?;
-            for pair in group.leaves_cartesian() {
-                let (left, right) = (pair[0], pair[1]);
-                let bilinear = SpinOne::<C>::try_operator_sum([O::Sx, O::Sy, O::Sz].map(|axis| {
+        for (left, right) in mapper.nearest_neighbor_leaf_pairs() {
+            let bilinear =
+                SpinOne::<C>::try_operator_sum([O::Sx, O::Sy, O::Sz].map(|axis| {
                     SpinOne::<C>::operator_product_from([(axis, left), (axis, right)])
                 }))?;
-                terms.push(bilinear.scaled(minus_j.clone()));
-                terms.push((bilinear.clone() * &bilinear)?.scaled(minus_k.clone()));
-            }
+            terms.push(bilinear.scaled(minus_j.clone()));
+            terms.push((bilinear.clone() * &bilinear)?.scaled(minus_k.clone()));
         }
         Ok(SpinOne::<C>::operator_sum(terms)?.bind(&space)?)
     }

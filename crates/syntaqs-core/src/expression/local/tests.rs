@@ -12,6 +12,7 @@ use num_complex::Complex;
 fn named_product_preserves_association_under_adjoint() {
     use crate::{Identity, Product, Trace};
 
+    #[derive(PartialEq)]
     struct Primitive;
     impl Identity for Primitive {
         fn identity() -> Self {
@@ -133,7 +134,13 @@ fn construction_shares_without_numeric_or_clone_bounds() {
         s.operand.root.as_ref().unwrap()
     ));
     let pending = state.act(&op);
-    assert!(pending.has_action);
+    let StateNode::Act(action) = pending.node() else {
+        panic!("delayed action")
+    };
+    assert!(Arc::ptr_eq(
+        action.state.root.as_ref().unwrap(),
+        state.root.as_ref().unwrap()
+    ));
     assert_eq!(counts.actions.get(), 0);
     let op_clone = op.clone();
     let product = &op * &op_clone;
@@ -235,7 +242,7 @@ fn constructor_cardinality_sharing_and_single_final_drop() {
     type UnitOperator = LocalOperator<Unit, Complex<f64>>;
     assert!(matches!(
         UnitOperator::product([]).node(),
-        OperatorNode::Primitive(Unit)
+        OperatorNode::Primitive(_)
     ));
     let op = UnitOperator::identity();
     let single = UnitOperator::product([op.clone()]);
@@ -275,8 +282,8 @@ fn action_order_no_product_and_immutable_reusable_results() {
     let result = chain.evaluate();
     assert_eq!(coefficients(&result), vec![(6, Complex::new(1.0, 0.0))]);
     assert_eq!(counts.actions.get(), 3);
-    assert!(chain.has_action);
-    assert!(!result.has_action);
+    assert_eq!(coefficients(&result.evaluate()), coefficients(&result));
+    assert_eq!(counts.actions.get(), 3);
     assert_eq!(
         coefficients(&state.act(&product).evaluate()),
         coefficients(&result)
@@ -309,7 +316,6 @@ fn ordered_zero_and_duplicate_terms_are_collected_during_evaluation() {
         .evaluate();
     assert!(coefficients(&zero).is_empty());
     assert_eq!(counts.actions.get(), 1);
-    assert!(!zero.has_action);
 }
 
 #[test]
@@ -438,7 +444,6 @@ fn delayed_evaluation_needs_no_coefficient_equality() {
     };
     assert_eq!(s.coefficient.0, 2);
     assert!(matches!(s.operand.node(), StateNode::Primitive(_)));
-    assert!(!result.has_action);
 }
 
 #[test]
@@ -582,13 +587,13 @@ fn local_identity_trait_and_constructor_store_the_primitive() {
     }
 
     let node: OperatorNode<Unit, Opaque> = identity();
-    assert!(matches!(node, OperatorNode::Primitive(Unit)));
+    assert!(matches!(node, OperatorNode::Primitive(_)));
     for op in [
         identity::<LocalOperator<Unit, Opaque>>(),
         LocalOperator::identity(),
         LocalOperator::product([]),
     ] {
-        assert!(matches!(op.node(), OperatorNode::Primitive(Unit)));
+        assert!(matches!(op.node(), OperatorNode::Primitive(_)));
     }
 }
 
@@ -617,4 +622,51 @@ fn term_iterators_preserve_zero_duplicates_and_delayed_actions() {
         coefficients(&single.evaluate()),
         [(4, Complex::new(3.0, 0.0))]
     );
+}
+
+#[test]
+fn collected_terms_share_primitive_payloads_across_reconstruction() {
+    let counts = Counts::default();
+    let source = S::<f64>::primitive(State(7, &counts));
+    let StateNode::Primitive(original) = source.node() else {
+        panic!("state leaf")
+    };
+    let terms = source.evaluated_terms();
+    let (_, payload) = terms.values().next().unwrap();
+    assert!(core::ptr::eq(original.as_ref(), payload));
+    let rebuilt = (&source + S::zero()).evaluate();
+    let StateNode::Primitive(shared) = rebuilt.node() else {
+        panic!("rebuilt leaf")
+    };
+    assert!(Arc::ptr_eq(original, shared));
+    drop(source);
+    drop(terms);
+    assert_eq!(counts.drops.get(), 0);
+    drop(rebuilt);
+    assert_eq!(counts.drops.get(), 1);
+}
+
+#[test]
+fn compact_collection_reuses_the_operator_primitive() {
+    #[derive(PartialEq)]
+    struct Unit;
+    impl crate::Product<f64> for Unit {
+        type Term = Self;
+        fn product(&self, _: &Self) -> LinearCombination<Self, f64> {
+            LinearCombination::primitive(Unit)
+        }
+    }
+    impl Adjoint<f64> for Unit {
+        type Term = Self;
+        fn adjoint(&self) -> LinearCombination<Self, f64> {
+            LinearCombination::primitive(Unit)
+        }
+    }
+    let source = LocalOperator::<Unit, f64>::primitive(Unit);
+    let rebuilt = source.collect_terms_compact();
+    let (OperatorNode::Primitive(a), OperatorNode::Primitive(b)) = (source.node(), rebuilt.node())
+    else {
+        panic!("primitive expected")
+    };
+    assert!(Arc::ptr_eq(a, b));
 }

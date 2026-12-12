@@ -43,9 +43,9 @@ where
         &self,
         operator: &LocalOperator<O, C>,
     ) -> Result<C, NormalizationError> {
-        let denominator = self.inner_product(self);
+        let (denominator, numerator) = self.prepare_expectation(operator);
         nonzero(&denominator)?;
-        Ok(self.expectation(operator).divide(denominator))
+        Ok(numerator().divide(denominator))
     }
 }
 
@@ -62,8 +62,9 @@ where
         &self,
         operator: &Operator<I, O, C>,
     ) -> Result<C, NormalizationError> {
-        let numerator = self.expectation(operator)?;
-        let denominator = self.inner_product(self)?;
+        let acted = self.act(operator)?;
+        let (numerator, self_overlap) = self.prepare_inner_product(&acted)?;
+        let denominator = self_overlap();
         nonzero(&denominator)?;
         Ok(numerator.divide(denominator))
     }
@@ -84,8 +85,9 @@ where
         operator: &Operator<I, O, C>,
         ambient: &HilbertSpace<I>,
     ) -> Result<C, NormalizationError> {
-        let numerator = self.expectation_in(operator, ambient)?;
-        let denominator = self.inner_product(self)?;
+        let acted = self.act_in(operator, ambient)?;
+        let (numerator, self_overlap) = self.prepare_inner_product(&acted)?;
+        let denominator = self_overlap();
         nonzero(&denominator)?;
         Ok(numerator.divide(denominator))
     }

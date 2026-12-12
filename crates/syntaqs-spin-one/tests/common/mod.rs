@@ -9,7 +9,13 @@ use syntaqs_core::{
 };
 use syntaqs_spin_one::{operator::SpinOneOperator as O, state::SpinOneState as S};
 
-pub trait Real: Float + FromPrimitive + ToPrimitive + core::fmt::Debug {
+pub trait Real:
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Float
+    + FromPrimitive
+    + ToPrimitive
+    + core::fmt::Debug
+{
     const ATOL: f64;
     const RTOL: f64;
 }

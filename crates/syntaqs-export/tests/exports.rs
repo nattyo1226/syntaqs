@@ -4,8 +4,10 @@ use syntaqs_core::{
     space::HilbertSpace,
 };
 use syntaqs_export::{
-    Export, Exported, matrix::args::MatrixArgs, matrix::metadata::Layout,
-    matrix::metadata::MatrixMetadata, vector::metadata::VectorMetadata,
+    Export, Exported,
+    matrix::args::MatrixArgs,
+    matrix::metadata::{Layout, MatrixMetadata, Storage},
+    vector::metadata::VectorMetadata,
 };
 use syntaqs_spin_half::{
     basis::CartesianBasis, basis::LadderBasis, basis::SzBasis, operator::SpinHalfOperator as Op,
@@ -73,7 +75,8 @@ fn check_local<T: Real>() {
                 (&op).export(MatrixArgs::new(&basis)).unwrap();
             values(dense.data(), &expected);
             assert_eq!(dense.metadata().shape(), [2, 2]);
-            assert_eq!(dense.metadata().layout(), Layout::RowMajor);
+            assert_eq!(dense.metadata().layout(), Some(Layout::RowMajor));
+            assert_eq!(dense.metadata().storage(), Storage::Dense(Layout::RowMajor));
             let acted = psi.act(&op);
             let actual: Exported<Vec<_>, VectorMetadata<'_, _, (), Ket>> =
                 (&acted).export(&basis).unwrap();
@@ -100,6 +103,10 @@ fn check_local<T: Real>() {
                     (&op).export(MatrixArgs::new(&basis)).unwrap();
                 assert_eq!(ptr, array.data().as_ptr());
                 assert!(array.data().is_standard_layout());
+                for metadata in [direct.metadata(), array.metadata()] {
+                    assert_eq!(metadata.storage(), Storage::Dense(Layout::RowMajor));
+                    assert_eq!(metadata.layout(), Some(Layout::RowMajor));
+                }
                 values(array.data().as_slice().unwrap(), &expected);
                 values(direct.data().as_slice().unwrap(), &expected);
             }
@@ -107,15 +114,14 @@ fn check_local<T: Real>() {
             {
                 let sparse: Exported<sprs::CsMat<_>, MatrixMetadata<'_, Ket, _, ()>> =
                     (&op).export(MatrixArgs::new(&basis)).unwrap();
-                assert!(sparse.data().is_csc());
+                let (sparse, metadata) = sparse.into_parts();
+                assert!(sparse.is_csc());
+                assert_eq!(metadata.storage(), Storage::Csc);
+                assert_eq!(metadata.layout(), None);
                 for row in 0..2 {
                     for col in 0..2 {
                         close(
-                            sparse
-                                .data()
-                                .get(row, col)
-                                .copied()
-                                .unwrap_or_else(|| c(0., 0.)),
+                            sparse.get(row, col).copied().unwrap_or_else(|| c(0., 0.)),
                             expected[row * 2 + col],
                         );
                     }
@@ -165,6 +171,7 @@ fn check_composite<T: Real>() {
         .export(MatrixArgs::new(&basis).in_space(&space))
         .unwrap();
     values(dense.data(), &expected);
+    assert_eq!(dense.metadata().storage(), Storage::Dense(Layout::RowMajor));
     assert!(dense.metadata().domain().shares_node_with(&space));
     assert!(dense.metadata().codomain().shares_node_with(&space));
     assert_eq!(
@@ -227,6 +234,8 @@ fn check_composite<T: Real>() {
         let sparse: Exported<sprs::CsMat<_>, MatrixMetadata<'_, Ket, _, _>> = (&op)
             .export(MatrixArgs::new(&basis).in_space(&space))
             .unwrap();
+        assert_eq!(sparse.metadata().storage(), Storage::Csc);
+        assert_eq!(sparse.metadata().layout(), None);
         let v: Exported<sprs::CsVec<_>, VectorMetadata<'_, _, _, Ket>> =
             (&psi).export(&basis).unwrap();
         for row in 0..4 {

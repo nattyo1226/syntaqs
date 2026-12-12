@@ -8,7 +8,8 @@ use syntaqs_core::{
 };
 
 pub trait Real:
-    Num
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
     + Copy
     + PartialOrd
     + core::ops::Neg<Output = Self>

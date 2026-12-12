@@ -1,6 +1,6 @@
 # Recursive Hilbert spaces
 
-Updated: 2026-11-21
+Updated: 2026-12-12
 
 ## 1. Scope and contract
 
@@ -34,7 +34,8 @@ Hilbert space
 └─ Tensor(tensor kind, ordered child Hilbert spaces)
 ```
 
-`dim::<P>()` applies P's span dimension to each leaf; `dim_with(dim_local)` supplies it explicitly. Tensor dimensions multiply, and an empty tensor has dimension one.
+`dim::<P>()` applies P's span dimension to each leaf; `dim_with(dim_local)` supplies it explicitly. Both methods use checked exponentiation with the stored factor count.
+An empty tensor has dimension one without querying the primitive dimension.
 
 Total dimension need not fit usize for construction. Dimension queries use checked arithmetic and return `Result<usize, DimensionOverflow>`. Compatibility/subsystems and matrix-free actions, inner products, and traces do not require an integer total dimension.
 
@@ -186,7 +187,9 @@ H's direct children are `[T_o(a,b),c]` and indices `[Index(a),Index(b),Index(c)]
 | `tensor_with(kind, &rhs)`, `tensor(&rhs)`, `tensor_g(&rhs)` | Corresponding binary forms, left factors before right. |
 | `tensor_flatten_with(kind, &rhs)`, `tensor_flatten(&rhs)`, `tensor_flatten_g(&rhs)` | Corresponding binary forms with one-level promotion and the checks of `tensor_with()` for the selected kind. |
 | `kind()`, `effective_kind()` | Stored tensor kind and effective `Option<TensorKind>` after unit/singleton identification. |
-| `factor_index()`, `children()`, `indices()` | Borrow a factor's `Option<&I>`, immediate children, or all leaf indices. |
+| `factor_count()` | Return the number of indexed factors in constant time, excluding unit spaces. |
+| `factor_index()`, `children()` | Borrow a factor's `Option<&I>` or immediate children, including empty sites. |
+| `leaves()`, `indices()` | Borrow factor handles or their indices in tensor order, skipping zero-factor subtrees. |
 | `flatten()` | Promote the children of immediate tensors by one level and preserve leaf order and effective kind. Requires no index comparison or cloning. |
 | `is_compatible_with(&rhs)`, `is_subsystem_of(&ambient)` | Eq-based factor/relative order and effective-kind checks. |
 | `dim::<P>()` | Apply `P: Dimension` per factor; return `Result<usize, DimensionOverflow>`. |

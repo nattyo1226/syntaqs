@@ -1,14 +1,15 @@
 //! Gram matrices, coordinates, and projections of operator families.
 
+use super::validation::{hermiticity, norm};
 use super::*;
 use syntaqs_core::expression::error::ExpressionError;
 
 /// Full complex normalized-HS Gram matrix, retaining the originating family.
 pub struct GramMatrix<'a, E: FamilyExpression> {
-    family: &'a OperatorFamily<E>,
-    values: Array2<Complex<E::Real>>,
-    norms: Array1<E::Real>,
-    options: NumericalOptions<E::Real>,
+    pub(super) family: &'a OperatorFamily<E>,
+    pub(super) values: Array2<Complex<E::Real>>,
+    pub(super) norms: Array1<E::Real>,
+    pub(super) options: NumericalOptions<E::Real>,
 }
 
 impl<'a, E: FamilyExpression> GramMatrix<'a, E> {
@@ -101,84 +102,10 @@ impl<'a, E: FamilyExpression> Projection<'a, E> {
     }
 }
 
-fn norm<E: FamilyExpression>(
-    operator: &E,
-    context: &E::Context,
-    scale_squared: E::Real,
-    options: &NumericalOptions<E::Real>,
-) -> Result<E::Real, LieError<E::Real>>
-where
-    NumericalOptions<E::Real>: Default,
-{
-    let value = operator.hs_in(operator, context)?;
-    finite([value.re, value.im, scale_squared])?;
-    let scale = scale_squared.max(value.re.hypot(value.im));
-    Ok(squared_norm(value, scale, options)?.sqrt())
-}
-
-fn hermiticity<E: FamilyExpression>(
-    operator: &E,
-    context: &E::Context,
-    operator_norm: E::Real,
-    options: &NumericalOptions<E::Real>,
-) -> Result<ToleranceCheck<E::Real>, LieError<E::Real>>
-where
-    NumericalOptions<E::Real>: Default,
-{
-    let difference = E::sum_in(
-        vec![
-            operator.clone(),
-            operator.adjoint_expression().scaled_real(-E::Real::one()),
-        ],
-        context,
-    )?;
-    let sum_norm = operator_norm + operator_norm;
-    let defect = norm(&difference, context, sum_norm * sum_norm, options)?;
-    Ok(options.hermiticity.check(defect, operator_norm)?)
-}
-
 impl<E: FamilyExpression> OperatorFamily<E>
 where
     NumericalOptions<E::Real>: Default,
 {
-    /// Evaluates the fixed normalized-HS Gram matrix without demanding validity.
-    pub fn gram(
-        &self,
-        options: &NumericalOptions<E::Real>,
-    ) -> Result<GramMatrix<'_, E>, LieError<E::Real>> {
-        options.validate()?;
-        let n = self.len();
-        let mut values = Array2::zeros((n, n));
-        for i in 0..n {
-            for j in 0..n {
-                let value = self.operators[i].hs_in(&self.operators[j], &self.context)?;
-                finite([value.re, value.im])?;
-                values[(i, j)] = value;
-            }
-        }
-        let norms = (0..n)
-            .map(|i| {
-                let value = values[(i, i)];
-                squared_norm(value, value.re.hypot(value.im), options).map(Float::sqrt)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(GramMatrix {
-            family: self,
-            values,
-            norms: Array1::from_vec(norms),
-            options: *options,
-        })
-    }
-
-    /// Checks candidate Hermiticity and independence; use `closure` separately.
-    /// Dependent and non-Hermitian candidates return failed diagnostics, not errors.
-    pub fn validate(
-        &self,
-        options: &NumericalOptions<E::Real>,
-    ) -> Result<FamilyValidation<'_, E>, LieError<E::Real>> {
-        self.gram(options)?.validate()
-    }
-
     /// Obtains real projection coordinates, also for an out-of-span Hermitian target.
     /// Both the family and target must be Hermitian; the family must be independent.
     pub fn coefficients(
@@ -221,86 +148,18 @@ impl<'a, E: FamilyExpression> GramMatrix<'a, E>
 where
     NumericalOptions<E::Real>: Default,
 {
-    pub(crate) fn real_matrix(&self) -> Array2<E::Real> {
-        self.values.mapv(|value| value.re)
-    }
-
-    /// Diagnoses real-linear independence from `Re(G)` without discarding inputs.
-    /// For Hermitian operators `G` itself is real within the imaginary tolerance.
-    pub fn independence(&self) -> Result<IndependenceReport<E::Real>, LieError<E::Real>> {
-        let spectrum = symmetric_eigen(&self.real_matrix(), &self.options)?;
-        let relative_cutoff = self.options.gram_cutoff(self.family.len())?;
-        let maximum = spectrum
-            .values
-            .iter()
-            .copied()
-            .fold(E::Real::zero(), Float::max);
-        let threshold = relative_cutoff * maximum;
-        finite([threshold])?;
-        if spectrum.values.iter().any(|&value| value < -threshold) {
-            return Err(NumericalError::IndefiniteGram.into());
-        }
-        Ok(IndependenceReport {
-            rank: spectrum
-                .values
-                .iter()
-                .filter(|&&value| value > threshold)
-                .count(),
-            dimension: self.family.len(),
-            eigenvalues: spectrum.values,
-            relative_cutoff,
-            threshold,
-        })
-    }
-
-    fn hermiticity(&self) -> Result<Vec<ToleranceCheck<E::Real>>, LieError<E::Real>> {
-        self.family
-            .iter()
-            .zip(&self.norms)
-            .map(|(operator, &scale)| {
-                hermiticity(operator, &self.family.context, scale, &self.options)
-            })
-            .collect()
-    }
-
-    /// Reuses this matrix for Hermiticity and independence diagnostics.
-    pub fn validate(&self) -> Result<FamilyValidation<'a, E>, LieError<E::Real>> {
-        Ok(FamilyValidation {
-            family: self.family,
-            hermiticity: self.hermiticity()?,
-            independence: self.independence()?,
-            options: self.options,
-        })
-    }
-
     /// Checks Hermiticity, real Gram entries, and independence, then factors `G`.
     /// No pseudoinverse or element removal is used for a singular family.
     pub fn factorize(&self) -> Result<GramFactorization<'a, E>, LieError<E::Real>> {
-        for (index, check) in self.hermiticity()?.into_iter().enumerate() {
-            if !check.passed() {
-                return Err(LieError::NonHermitianElement { index, check });
-            }
-        }
-        for ((i, j), &value) in self.values.indexed_iter() {
-            real_coordinate(value, self.norms[i] * self.norms[j], &self.options)?;
-        }
-        let independence = self.independence()?;
-        if !independence.is_independent() {
-            return Err(NumericalError::SingularBasis {
-                rank: independence.rank,
-                dimension: independence.dimension,
-            }
-            .into());
-        }
-        let factor = self
-            .real_matrix()
-            .factorize()
-            .map_err(NumericalError::from)?;
+        let analysis = self.checked_spectrum()?;
+        #[cfg(test)]
+        super::gram::LU_CALLS.set(super::gram::LU_CALLS.get() + 1);
+        let factor = analysis.real.factorize().map_err(NumericalError::from)?;
         Ok(GramFactorization {
             family: self.family,
             factor,
             norms: self.norms.clone(),
-            independence,
+            independence: analysis.independence,
             options: self.options,
         })
     }

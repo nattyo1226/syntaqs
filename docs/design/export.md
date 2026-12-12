@@ -1,6 +1,6 @@
 # Export to numerical containers
 
-Last updated: 2026-11-17
+Last updated: 2026-12-12
 
 ## 1. Status and responsibilities
 
@@ -39,7 +39,18 @@ The common `Exported<D, M>` holds numerical data `D` and interpretation metadata
 - `data().as_slice()` accesses a Vec slice.
 - Container access is immutable to preserve data-length/shape consistency. Extract ownership to resize or reshape the data.
 
-`VectorMetadata` stores vector length; `MatrixMetadata` stores rows, columns, and storage order. They provide `shape()` and, for dense matrices, `layout()`. Dense construction and conversion validate that Vec length equals the shape's element count.
+Both metadata types provide `shape()`. Matrix backends also declare the
+storage format retained by `MatrixMetadata`, even after `into_parts()`.
+The enums `Storage` and `Layout` live in `matrix::metadata`.
+
+| Exported matrix | `storage()` | `layout()` |
+| --- | --- | --- |
+| Flat Vec or ndarray Array2 | `Storage::Dense(Layout::RowMajor)` | `Some(Layout::RowMajor)` |
+| sprs CsMat | `Storage::Csc` | `None` |
+
+Dense construction and conversion validate that Vec length equals the
+shape's element count. Storage does not change the order of basis indices
+or the mathematical interpretation of rows and columns.
 
 Metadata exposes the domain, codomain, basis, and factor order used. Bases are
 borrowed as in Coordinates, composite spaces share HilbertSpace handles, and
@@ -134,7 +145,10 @@ ndarray conversion uses `Array1::from_vec` for vectors and `Array2::from_shape_v
 
 Sparse vectors build index and value arrays from Coordinates, using `CsVec::try_new(dim, indices, data)`. Initial sparse-matrix export uses CSC with `usize` indices. Each column's coordinates, ordered by flat index and without duplicates, form `indptr`, `indices`, and `data` for `CsMat::try_new_csc`. Checked APIs are used, without unsafe or private validation-bypassing paths.
 
-This does not imply sprs already accepts `syntaqs-core` Coordinates directly. `syntaqs-export` implementations connect `flat_entries()`, `into_entries()`, and related APIs to sprs constructors. Neither a dense Vec intermediate nor a new custom sparse container is a required path.
+Core converts validated digits to flat indices. Export feeds borrowed
+`flat_entries()` or consuming `into_flat_entries()` to the selected
+backend. Matrix columns use the consuming path. Sparse construction
+requires no intermediate dense vector.
 
 sprs also offers coordinate-format `TriMat::from_triplets`, `add_triplet`, `to_csc`, and `to_csr`. The selected column-generation path constructs CSC from sorted, aggregated coordinates without requiring TriMat. Users needing CSR can convert the extracted sprs matrix. Export provides neither format selection nor alternative integer index types.
 
@@ -158,6 +172,13 @@ For nonorthonormal bases, matrix columns still come from action-result expansion
 ## 5. Errors and allocation
 
 `ExportError` retains existing basis, space, and dimension errors as sources. It additionally distinguishes element-count, byte-count, and compressed-array-length overflow; failure of allocations performed by export; and invalid backend shapes or compressed structures. Checked constructors supply backend errors.
+
+State-vector export checks the axis dimension before evaluating the state
+or calling basis expansion rules. Vec and ndarray also check the dense
+byte layout at this point. An impossible destination therefore takes
+precedence over an invalid basis rule. Sparse vectors require a representable
+axis and check storage for the actual entries. These preflight checks do
+not allocate the output buffer or limit standalone sparse coordinate queries.
 
 Dense output checks `nrows * ncols` and storable size before allocation; sparse output checks required array lengths. Major Vec allocations use `try_reserve` variants. Recovery from all out-of-memory conditions, including those within core evaluators and backends, is not guaranteed.
 
@@ -215,7 +236,7 @@ Specify destinations as `Exported<Vec<C>, M>`, `Exported<ndarray::Array1<C>, M>`
 
 Public `vector` and `matrix` modules expose metadata, with operator arguments
 under `matrix::args`. `Export`, `Exported`, and `ExportError` are defined at the
-crate root. Private coordinate, backend, and vector/matrix export implementations
+crate root. Private backend and vector/matrix export implementations
 share dense/sparse column generation and Vec-to-ndarray conversion. Export uses
 core's public API rather than private expression nodes.
 

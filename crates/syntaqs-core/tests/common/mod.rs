@@ -11,6 +11,7 @@ pub struct MinimalComplex<T> {
     pub re: T,
     pub im: T,
 }
+impl<T> syntaqs_core::coefficient::binary_scale::BinaryScale for MinimalComplex<T> {}
 impl<T> MinimalComplex<T> {
     pub fn new(re: T, im: T) -> Self {
         Self { re, im }

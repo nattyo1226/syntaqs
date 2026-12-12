@@ -47,6 +47,12 @@ together, and declare direct dependencies on container crates whose types you
 use. Owned Vec exports convert to ndarray without copying coefficient data;
 sprs output comes from sparse coordinates without a dense intermediate.
 
+Matrix metadata reports the exported format through `storage()`. Import
+`Storage` and `Layout` from `syntaqs_export::matrix::metadata`. When migrating
+dense checks, replace `metadata.layout() == Layout::RowMajor` with
+`metadata.layout() == Some(Layout::RowMajor)`. For CSC matrices,
+`storage()` returns `Storage::Csc` and `layout()` returns `None`.
+
 Operator-basis coordinates are coefficient vectors. Action matrices instead
 contain columns obtained by applying the operator to state-basis elements.
 Both paths preserve coefficient type, basis choice, and factor order.

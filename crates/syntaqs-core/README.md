@@ -31,7 +31,7 @@ Custom algebras reuse the same expression trees and evaluators.
 | Expressions | `LinearCombination`, `LocalState`, `LocalOperator`, `State`, `Operator` |
 | Construction | `ExpressionFactory`, `QuantumSystem`, `StateOf`, `OperatorOf` |
 | Spaces and bases | `HilbertSpace`, `BasisElements`, `Basis`, `Coordinates`, `dim_state`, `dim_op` |
-| Coefficients | `Conjugate`, `Divide`, `ImaginaryUnit`, `RealPart` |
+| Coefficients | `Conjugate`, `Divide`, `ImaginaryUnit`, `RealPart`, [`Accumulate` and `BinaryScale`](../../docs/design/numerics.md#4-composite-contraction-arithmetic) |
 
 Each operation requests its own capabilities. Storage, sharing, and delayed
 construction impose no uniform evaluation or coefficient-arithmetic bounds.

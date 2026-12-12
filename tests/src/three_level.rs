@@ -19,7 +19,14 @@ use syntaqs_core::{
 };
 
 pub trait Real:
-    Num + Copy + PartialOrd + Neg<Output = Self> + Debug + FromPrimitive + ToPrimitive
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
+    + Copy
+    + PartialOrd
+    + Neg<Output = Self>
+    + Debug
+    + FromPrimitive
+    + ToPrimitive
 {
     const TOLERANCE: f64;
 }
