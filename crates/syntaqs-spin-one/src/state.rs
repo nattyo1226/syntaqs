@@ -2,7 +2,7 @@
 
 use crate::{
     SpinOneOperator,
-    coefficient::{spin_scale, sqrt_three, sqrt_two, two},
+    coefficient::{inverse_sqrt_three, sqrt_two, two},
 };
 use num_complex::Complex;
 use num_traits::{Float, One, Zero};
@@ -48,35 +48,41 @@ impl<R: Float> Act<Complex<R>> for SpinOneState {
         use SpinOneState::*;
         let real = |value| Complex::new(value, R::zero());
         let imaginary = |value| Complex::new(R::zero(), value);
-        let half_root = || sqrt_three::<R>() / two::<R>();
+        let half_sqrt_two = || sqrt_two::<R>() / two::<R>();
         match (*operator, *self) {
             (I, state) => Lc::primitive(state),
-            (Q0, state @ (Plus | Minus)) => Lc::term(real(sqrt_two::<R>() / two::<R>()), state),
-            (Sz, Plus) | (Dxy, Minus) => Lc::term(real(spin_scale()), Plus),
-            (Sz, Minus) => Lc::term(real(-spin_scale::<R>()), Minus),
-            (Dxy, Plus) => Lc::term(real(spin_scale()), Minus),
-            (Q0, Zero) => Lc::term(real(-sqrt_two::<R>()), Zero),
-            (Sp, Zero) | (Q1p, Zero) => Lc::term(real(sqrt_three()), Plus),
-            (Sp, Minus) | (Sm, Plus) | (Q1m, Plus) => Lc::term(real(sqrt_three()), Zero),
-            (Sm, Zero) => Lc::term(real(sqrt_three()), Minus),
-            (Q1p, Minus) => Lc::term(real(-sqrt_three::<R>()), Zero),
-            (Q1m, Zero) => Lc::term(real(-sqrt_three::<R>()), Minus),
-            (Sx, Plus | Minus) | (Qzx, Plus) => Lc::term(real(half_root()), Zero),
-            (Qzx, Minus) => Lc::term(real(-half_root()), Zero),
-            (Sx, Zero) => Lc::term(real(half_root()), Plus) + Lc::term(real(half_root()), Minus),
-            (Qzx, Zero) => Lc::term(real(half_root()), Plus) + Lc::term(real(-half_root()), Minus),
-            (Sy, Plus) | (Qyz, Plus | Minus) => Lc::term(imaginary(half_root()), Zero),
-            (Sy, Minus) => Lc::term(imaginary(-half_root()), Zero),
+            (Q0, state @ (Plus | Minus)) => Lc::term(real(inverse_sqrt_three::<R>()), state),
+            (Sz, Plus) | (Dxy, Minus) => Lc::primitive(Plus),
+            (Sz, Minus) => Lc::term(real(-R::one()), Minus),
+            (Dxy, Plus) => Lc::primitive(Minus),
+            (Q0, Zero) => Lc::term(real(-two::<R>() * inverse_sqrt_three::<R>()), Zero),
+            (Sp, Zero) | (Q1p, Zero) => Lc::term(real(sqrt_two()), Plus),
+            (Sp, Minus) | (Sm, Plus) | (Q1m, Plus) => Lc::term(real(sqrt_two()), Zero),
+            (Sm, Zero) => Lc::term(real(sqrt_two()), Minus),
+            (Q1p, Minus) => Lc::term(real(-sqrt_two::<R>()), Zero),
+            (Q1m, Zero) => Lc::term(real(-sqrt_two::<R>()), Minus),
+            (Sx, Plus | Minus) | (Qzx, Plus) => Lc::term(real(half_sqrt_two()), Zero),
+            (Qzx, Minus) => Lc::term(real(-half_sqrt_two()), Zero),
+            (Sx, Zero) => {
+                Lc::term(real(half_sqrt_two()), Plus) + Lc::term(real(half_sqrt_two()), Minus)
+            }
+            (Qzx, Zero) => {
+                Lc::term(real(half_sqrt_two()), Plus) + Lc::term(real(-half_sqrt_two()), Minus)
+            }
+            (Sy, Plus) | (Qyz, Plus | Minus) => Lc::term(imaginary(half_sqrt_two()), Zero),
+            (Sy, Minus) => Lc::term(imaginary(-half_sqrt_two()), Zero),
             (Sy, Zero) => {
-                Lc::term(imaginary(-half_root()), Plus) + Lc::term(imaginary(half_root()), Minus)
+                Lc::term(imaginary(-half_sqrt_two()), Plus)
+                    + Lc::term(imaginary(half_sqrt_two()), Minus)
             }
             (Qyz, Zero) => {
-                Lc::term(imaginary(-half_root()), Plus) + Lc::term(imaginary(-half_root()), Minus)
+                Lc::term(imaginary(-half_sqrt_two()), Plus)
+                    + Lc::term(imaginary(-half_sqrt_two()), Minus)
             }
-            (Qxy, Plus) => Lc::term(imaginary(spin_scale()), Minus),
-            (Qxy, Minus) => Lc::term(imaginary(-spin_scale::<R>()), Plus),
-            (Q2p, Minus) => Lc::term(real(two::<R>() * spin_scale::<R>()), Plus),
-            (Q2m, Plus) => Lc::term(real(two::<R>() * spin_scale::<R>()), Minus),
+            (Qxy, Plus) => Lc::term(imaginary(R::one()), Minus),
+            (Qxy, Minus) => Lc::term(imaginary(-R::one()), Plus),
+            (Q2p, Minus) => Lc::term(real(two::<R>()), Plus),
+            (Q2m, Plus) => Lc::term(real(two::<R>()), Minus),
             (Sz | Dxy | Qxy, Zero)
             | (Sp | Q1p, Plus)
             | (Sm | Q1m, Minus)

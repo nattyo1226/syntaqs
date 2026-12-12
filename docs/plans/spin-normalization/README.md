@@ -183,18 +183,23 @@ conventions. Record the coefficient migration for downstream consumers.
   on `66999f5`.
 - [x] Check the proposed Casimirs, commutators, ladder identities, Gram
   matrices, and BLBQ expansion by direct matrix calculation.
-- [ ] Implement each spin crate's normalization and model change together.
-  Verify the cyclic commutators, ladder relations, and Casimir in both bases.
-  Compare every local product and action, both Gram matrices, and round-trip
-  expansions with independent physical matrices at `f32` and `f64`. Add an
-  exact-rational spin-half check for the new fractional actions and verify
-  the narrowed constructor bounds.
+- [x] Implement each spin crate's normalization and model change together.
+  Both crate suites, doctests, and Clippy checks passed. The tests check
+  cyclic commutators, ladder relations, and Casimir in both bases, along with
+  local products, actions, Gram matrices, and round-trip expansions against
+  independent physical matrices at `f32` and `f64`. The capability tests
+  cover exact fractional spin-half actions and construction with conversion,
+  negation, and cloning of coefficients. The BLBQ coordinate test checks the
+  constant term and both exchange coefficients.
 - [ ] Migrate consumers and compare models against the existing independent
   physical matrices. Exercise open and periodic boundaries, multi-factor
   sites, empty spaces, and zero couplings. Confirm `heisenberg(J)` equals
   `xyz(J,J,J)` and `blbq(J,0)` equals `heisenberg(J)`. Check the open
   spin-half Néel expectation `J(L−1)/4` for `L ≥ 1` and the two-spin BLBQ
   energies `2J−4K`, `J−K`, and `−J−K` for total spin 0, 1, and 2.
+  The all-feature workspace run passed the spin chain suite and reported 12
+  failing targets in the Pauli and geometry examples, export tests, Lie tests
+  and doctests, and shared integration tests that use spin-half primitives.
   [Spin-half model references](../../../examples/tests/chain.rs),
   [spin-one model references](../../../crates/syntaqs-spin-one/tests/models.rs).
 - [ ] Update the permanent documentation and migration examples. Run the

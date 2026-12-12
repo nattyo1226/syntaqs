@@ -35,8 +35,8 @@ fn basis_metadata_uses_the_same_contract_as_expansion() {
         }
     }
     check::<_, Natural, _>(SzBasis, &[Up, Down]);
-    check::<_, Coefficient<Rational>, _>(CartesianBasis, &[I, Sx, Sy, Sz]);
-    check::<_, Coefficient<Signed>, _>(LadderBasis, &[I, Sp, Sm, Sz]);
+    check::<_, Coefficient<Signed>, _>(CartesianBasis, &[I, Sx, Sy, Sz]);
+    check::<_, Coefficient<Rational>, _>(LadderBasis, &[I, Sp, Sm, Sz]);
 }
 
 macro_rules! integer_scalar {
@@ -111,27 +111,28 @@ fn inner_adjoint_trace_and_state_basis_only_need_zero_and_one() {
 }
 
 #[test]
-fn ladder_basis_needs_negation_but_not_division() {
+fn cartesian_basis_accepts_coefficients_without_division() {
     let expected: [&[(i64, i64, Op)]; 6] = [
         &[(1, 0, I)],
-        &[(1, 0, Sp), (1, 0, Sm)],
-        &[(0, -1, Sp), (0, 1, Sm)],
+        &[(1, 0, Sx)],
+        &[(1, 0, Sy)],
         &[(1, 0, Sz)],
-        &[(1, 0, Sp)],
-        &[(1, 0, Sm)],
+        &[(1, 0, Sx), (0, 1, Sy)],
+        &[(1, 0, Sx), (0, -1, Sy)],
     ];
-    let elements: Vec<_> = LadderBasis.elements().collect();
-    assert_eq!(elements, [I, Sp, Sm, Sz]);
+    let elements: Vec<_> = CartesianBasis.elements().collect();
+    assert_eq!(elements, [I, Sx, Sy, Sz]);
     for (op, expected) in OPS.into_iter().zip(expected) {
         let expanded =
-            <LadderBasis as Basis<Op, Coefficient<Signed>>>::expand(&LadderBasis, &op).unwrap();
+            <CartesianBasis as Basis<Op, Coefficient<Signed>>>::expand(&CartesianBasis, &op)
+                .unwrap();
         let actual: Vec<_> = expanded
             .into_terms()
             .map(|t| (t.coefficient.re.0, t.coefficient.im.0, t.operand))
             .collect();
         assert_eq!(actual, expected);
         assert_eq!(
-            LadderBasis.index(&op),
+            CartesianBasis.index(&op),
             elements.iter().position(|&p| p == op)
         );
     }
@@ -254,19 +255,19 @@ fn products_and_actions_use_exact_fractions_without_clone_copy_or_num() {
     }
     assert_eq!(
         terms(<Op as Product<Coefficient<Rational>>>::product(&Sy, &Sm)),
-        [((0, 1), (-1, 2), I), ((0, 1), (-1, 2), Sz),]
+        [((0, 1), (-1, 4), I), ((0, 1), (-1, 2), Sz),]
     );
     assert_eq!(
         terms(<Op as Product<Coefficient<Rational>>>::product(&Sp, &Sm)),
-        [((1, 2), (0, 1), I), ((1, 2), (0, 1), Sz),]
+        [((1, 2), (0, 1), I), ((1, 1), (0, 1), Sz),]
     );
     assert_eq!(
         terms(<Op as Product<Coefficient<Rational>>>::product(&Sm, &Sp)),
-        [((1, 2), (0, 1), I), ((-1, 2), (0, 1), Sz),]
+        [((1, 2), (0, 1), I), ((-1, 1), (0, 1), Sz),]
     );
     assert_eq!(
         terms(<State as Act<Coefficient<Rational>>>::act(&Down, &Sy)),
-        [((0, 1), (-1, 1), Up)]
+        [((0, 1), (-1, 2), Up)]
     );
     assert!(<Op as Product<Coefficient<Rational>>>::product(&Sp, &Sp).is_empty());
     assert!(<State as Act<Coefficient<Rational>>>::act(&Up, &Sp).is_empty());
@@ -299,13 +300,13 @@ fn local_metadata_identity_and_bases_accept_minimal_fractional_scalars() {
         terms(
             <LadderBasis as Basis<Op, Coefficient<Rational>>>::expand(&LadderBasis, &Sx).unwrap()
         ),
-        [((1, 1), (0, 1), Sp), ((1, 1), (0, 1), Sm),]
+        [((1, 2), (0, 1), Sp), ((1, 2), (0, 1), Sm),]
     );
     assert_eq!(
         terms(
             <LadderBasis as Basis<Op, Coefficient<Rational>>>::expand(&LadderBasis, &Sy).unwrap()
         ),
-        [((0, 1), (-1, 1), Sp), ((0, 1), (1, 1), Sm),]
+        [((0, 1), (-1, 2), Sp), ((0, 1), (1, 2), Sm),]
     );
     let elements: Vec<_> = LadderBasis.elements().collect();
     assert_eq!(elements, [I, Sp, Sm, Sz]);

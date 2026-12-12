@@ -35,7 +35,7 @@ fn local_and_composite_expressions_connect_to_existing_types() {
     .unwrap();
     let zz: syntaqs_core::system::OperatorOf<Spin, _> =
         (sz.at(&a).unwrap().clone() * &sz.at(&b).unwrap()).unwrap();
-    assert_eq!(psi.expectation(&zz).unwrap(), Complex::new(-1.0, 0.));
+    assert_eq!(psi.expectation(&zz).unwrap(), Complex::new(-0.25, 0.));
     // Construction fixes f32 even without downstream evaluation or annotation.
     let single = SpinHalf::<Complex<f32>>::state(Ket::Up);
     let operator = SpinHalf::<Complex<f32>>::operator(Op::Sx);
@@ -43,7 +43,7 @@ fn local_and_composite_expressions_connect_to_existing_types() {
         single
             .act(&operator)
             .inner_product(&SpinHalf::<Complex<f32>>::state(Ket::Down)),
-        Complex::new(1.0_f32, 0.)
+        Complex::new(0.5_f32, 0.)
     );
     let chain = Chain::new(2, Boundary::Open);
     let sites = [a, b];
@@ -88,7 +88,7 @@ fn models_accept_multiple_leaves_per_site() {
             terms.push(
                 (local.at(left).unwrap().clone() * &local.at(&c).unwrap())
                     .unwrap()
-                    .scaled(Complex::new(-0.25, 0.)),
+                    .scaled(Complex::new(-1.0, 0.)),
             );
         }
     }
@@ -237,36 +237,11 @@ fn every_model_validates_length_and_duplicate_indices_without_edges() {
 #[test]
 fn model_construction_needs_only_operation_specific_coefficient_capabilities() {
     #[derive(Clone)]
-    struct Coupling(f64);
-    impl core::ops::Add for Coupling {
-        type Output = Self;
-        fn add(self, rhs: Self) -> Self {
-            Self(self.0 + rhs.0)
-        }
-    }
-
-    impl core::ops::Mul for Coupling {
-        type Output = Self;
-        fn mul(self, rhs: Self) -> Self {
-            Self(self.0 * rhs.0)
-        }
-    }
-
-    impl core::ops::Div for Coupling {
-        type Output = Self;
-        fn div(self, rhs: Self) -> Self {
-            Self(self.0 / rhs.0)
-        }
-    }
-    impl num_traits::One for Coupling {
-        fn one() -> Self {
-            Self(1.0)
-        }
-    }
+    struct Coupling(i32);
 
     impl From<i32> for Coupling {
         fn from(value: i32) -> Self {
-            Self(f64::from(value))
+            Self(value)
         }
     }
     impl core::ops::Neg for Coupling {
@@ -277,12 +252,11 @@ fn model_construction_needs_only_operation_specific_coefficient_capabilities() {
     }
     let sites = [H::factor(0), H::factor(1)];
     let chain = Chain::new(2, Boundary::Open);
-    // Hamiltonian construction needs rational arithmetic, but neither Zero nor evaluation.
-    // XYZ's real coupling source need not implement Clone either.
+    // Construction uses conversion, negation, and cloning of stored coefficients.
     struct Real(i32);
     impl From<Real> for Coupling {
         fn from(value: Real) -> Self {
-            Self(f64::from(value.0))
+            Self(value.0)
         }
     }
     let _ = syntaqs_spin_half::models::SpinHalfModels::<SpinHalf<Coupling>>::xyz(
@@ -408,7 +382,7 @@ macro_rules! construction_precision {
             .unwrap()
             .bind(&space)
             .unwrap();
-            assert_eq!(state.expectation(&h).unwrap(), Complex::new(-1.0, 0.));
+            assert_eq!(state.expectation(&h).unwrap(), Complex::new(-0.25, 0.));
             let sum = Q::state_sum([state.scaled(2.0), state.scaled(-1.0)], &space).unwrap();
             let tried = Q::try_state_sum([Ok(sum)], &space).unwrap();
             assert_eq!(state.inner_product(&tried).unwrap(), Complex::new(1., 0.));
@@ -422,7 +396,7 @@ macro_rules! construction_precision {
             assert_eq!(sx.trace(), Complex::new(0., 0.));
             assert_eq!(
                 state.expectation(&h.scaled(0.5)).unwrap(),
-                Complex::new(-0.5, 0.)
+                Complex::new(-0.125, 0.)
             );
             let lc = syntaqs_core::expression::parts::linear_combination::LinearCombination::<
                 _,
@@ -433,12 +407,12 @@ macro_rules! construction_precision {
                 lc.terms().next().unwrap().coefficient,
                 Complex::new(0.5, 0.)
             );
-            // Same-index products preserve order: Sx Sy = i Sz.
+            // Same-index products preserve order: Sx Sy = i Sz/2.
             let up = Q::state(Ket::Up).at(&a).unwrap();
             let xy = Q::operator_product_from([(Op::Sx, &a), (Op::Sy, &a)]).unwrap();
             let yx = Q::operator_product_from([(Op::Sy, &a), (Op::Sx, &a)]).unwrap();
-            assert_eq!(up.expectation(&xy).unwrap(), Complex::new(0., 1.0));
-            assert_eq!(up.expectation(&yx).unwrap(), Complex::new(0., -1.0));
+            assert_eq!(up.expectation(&xy).unwrap(), Complex::new(0., 0.25));
+            assert_eq!(up.expectation(&yx).unwrap(), Complex::new(0., -0.25));
             let explicit = Q::operator_product([
                 Q::operator(Op::Sx).at(&a).unwrap(),
                 Q::operator(Op::Sy).at(&a).unwrap(),

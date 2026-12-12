@@ -11,7 +11,7 @@ expressions and evaluation use core, while model helpers use geometry.
 ## Working with the zero-magnetic-quantum-number state
 
 `SpinOneState::Zero` is a normalized physical state. Applying the raising
-operator gives squared norm 3 under this crate's operator normalization:
+operator gives a state with squared norm 2.
 
 ```rust
 use num_complex::Complex;
@@ -23,7 +23,7 @@ fn main() {
     let zero = Spin::state(Ket::Zero);
     assert_eq!(zero.norm_squared(), 1.0);
     let raised = zero.act(&Spin::operator(Op::Sp)).evaluate();
-    assert!((raised.norm_squared() - 3.0).abs() < 1e-12);
+    assert!((raised.norm_squared() - 2.0).abs() < 1e-12);
 }
 ```
 
@@ -33,19 +33,18 @@ basis changes, two-site models, and export.
 
 ## Normalization and models
 
-In state order Plus/Zero/Minus, physical `Jz` has eigenvalues `1, 0, -1` with
-`hbar = 1`. Cartesian primitives use `S = sqrt(3/2) J`; their operator basis is
-orthonormal under `Tr(A†B)/3`. Fifteen operator primitives span the full
-nine-dimensional operator space.
+In state order Plus/Zero/Minus, `Sz` has eigenvalues `1, 0, -1` with `hbar = 1`.
+The Cartesian spins satisfy `Sx² + Sy² + Sz² = 2I`. The spin and quadrupole
+components have squared norm 2/3 under `Tr(A†B)/3`. Fifteen operator primitives
+span the nine-dimensional operator space.
 
 `basis` provides `SzBasis`, `CartesianBasis`, and `LadderBasis`. Primitives live
 under `state` and `operator`; `models::SpinOneModels` constructs XYZ, Heisenberg,
 and BLBQ expressions from caller-supplied site spaces. The prelude provides the
 system alias, primitives, and model helper.
 
-Model parameters retain physical-spin meaning. Positive bilinear coupling is
-ferromagnetic, and BLBQ is `-sum [j (J_a · J_b) + k (J_a · J_b)^2]` per coupled
-leaf pair, with constant terms retained.
+BLBQ sums `-j (S_a · S_b) - k (S_a · S_b)^2` over coupled leaf pairs. Positive
+bilinear coupling is ferromagnetic, and the square retains its constant term.
 
 ## Integration and references
 
