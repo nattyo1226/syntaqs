@@ -11,9 +11,8 @@ publish = false
 [features]
 default = ["normalize"]
 normalize = ["dep:syntaqs-normalize"]
-export = ["dep:syntaqs-export", "dep:blas-provider", "dep:ndarray", "dep:sprs"]
+export = ["dep:syntaqs-export", "dep:ndarray", "dep:sprs"]
 lie = ["dep:syntaqs-lie", "dep:blas-provider"]
-libm = ["normalize"]
 
 [dependencies]
 syntaqs-core.workspace = true

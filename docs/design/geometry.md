@@ -26,7 +26,7 @@ in the prelude. Geometry depends on core for HilbertSpace connections and uses
 
 Multiple relations may apply to one geometry, and a rule may support multiple geometries. The only common group bound is `AsRef<[usize]>`, allowing arrays, variable-length groups, stored slices, and custom center/direction metadata. Each relation defines order/repetition semantics; SiteGroup does not sort or deduplicate.
 
-CAP is storage capacity; used length is the actual site count. new rejects overflow as `SiteGroupError::CapacityExceeded { capacity, len }` without exposing unused slots. Groups need no heap allocation, but storage/move cost scales with capacity.
+For `SiteGroup<CAP>`, `CAP` is storage capacity and the used length is the actual site count. `SiteGroup::new` rejects overflow as `SiteGroupError::CapacityExceeded { capacity, len }` without exposing unused slots. Groups need no heap allocation, but storage and move cost scale with capacity.
 
 Standard implementations provide the common traits/connections and chain nearest-neighbor/consecutive selections. A square lattice exists only in [geometry_relations.rs](../../examples/src/bin/geometry_relations.rs); arbitrary support-set combinations are not standard relations. See [models](models.md) for model construction.
 
@@ -43,16 +43,16 @@ reusable mutable generation buffer.
 | `NearestNeighbors` | Unique undirected `[i,j]` with i<j, lexicographically ordered. No edges for zero/one site; one edge for two sites with either boundary. |
 | `Consecutive<K>` | Ordered K-site placements preserving roles; open starts `0..=N-K`, periodic starts `0..N` and wraps. |
 
-`Consecutive<0>` returns `ConsecutiveError::ZeroLength`; K>N yields no placements, K=1 yields every site once. Do not sort a placement or merge rotations sharing a support. With two periodic sites, `Consecutive<2>` returns `[0,1]` and `[1,0]`, unlike the single nearest-neighbor edge. NearestNeighbors uses Infallible on Chain.
+`Consecutive<0>` returns `ConsecutiveError::ZeroLength`; `K > N` yields no placements, and `K = 1` yields every site once. `Consecutive<K>` neither sorts placements nor merges rotations sharing a support. With two periodic sites, `Consecutive<2>` returns `[0, 1]` and `[1, 0]`, unlike the single nearest-neighbor edge. `NearestNeighbors` uses `Infallible` on `Chain`.
 
-N=0 with K≥1 yields nothing, and K>N never repeats sites to fill a placement. Avoid arithmetic overflow and modulo zero. For N=5, K=3:
+`N = 0` with `K >= 1` yields nothing, and `K > N` never repeats sites to fill a placement; index wrapping avoids arithmetic overflow and modulo zero. For `N = 5`, `K = 3`:
 
 ```text
 open:     [0,1,2], [1,2,3], [2,3,4]
 periodic: [0,1,2], [1,2,3], [2,3,4], [3,4,0], [4,0,1]
 ```
 
-Positions correspond to local-operator roles. Do not merge equal rotated supports, since `X_i Z_j X_k` has a distinct middle role and graded products may change signs. Models decide duplication based on interaction symmetries.
+Positions correspond to local-operator roles. Equal rotated supports are not merged, since `X_i Z_j X_k` has a distinct middle role and graded products may change signs. Models decide deduplication based on interaction symmetries.
 
 The following sketch assumes caller-owned `site_spaces`, with one space per
 site. It applies two relations to the same mapping:
@@ -73,17 +73,17 @@ for group in mapper.groups(&NearestNeighbors)? {
 }
 ```
 
-SiteMapper::new checks exact sequence length before applying relations, even for empty enumeration. Mismatch is `MappingError::SiteCountMismatch { expected, actual }`. The outer groups() Result has `R::Error`, while each mapped group is `Result<MappedGroup<...>, MappingError>`. Check site ranges when a group is consumed, returning `SiteOutOfRange { site, num_sites }`; do not eagerly collect all groups or roll back earlier results.
+`SiteMapper::new` checks exact sequence length before applying relations, even for empty enumeration. Mismatch is `MappingError::SiteCountMismatch { expected, actual }`. The outer `groups()` `Result` has `R::Error`, while each mapped group is `Result<MappedGroup<...>, MappingError>`. Site ranges are validated lazily when each group is consumed, returning `SiteOutOfRange { site, num_sites }` without eagerly collecting all groups or rolling back earlier results.
 
-Geometry site counts/meanings must remain stable while borrowed. Equal lengths cannot verify that caller-intended coordinates match sequence order.
+Geometry site counts and meanings must remain stable while borrowed. Equal lengths cannot verify that caller-intended coordinates match sequence order.
 
-MappedGroup iter() borrows in group order, get(position) uses group position, and source() retains the typed source group, including center/direction information accessible through custom extensions. Connection needs no element/index Clone or Eq; spaces/models validate duplicate indices.
+`MappedGroup::iter()` borrows in group order, `get(position)` uses group position, and `source()` retains the typed source group, including center/direction information accessible through custom extensions. Connection needs no element or index `Clone` or `Eq`; spaces and models validate duplicate indices.
 
 ## 3. Spaces and local factors
 
-Each element of `&[HilbertSpace<I>]` is one site, whether a leaf, multiple leaves, nesting, singleton tensor, or empty space. Callers can share existing handles without index cloning or reissuance.
+Each element of `&[HilbertSpace<I>]` (see [Hilbert spaces](hilbert-space.md)) is one site, whether a leaf, multiple leaves, nesting, singleton tensor, or empty space. Callers can share existing handles without index cloning or reissuance.
 
-SiteMapper::from_space reads the stored top-level partition: a leaf is one site, an empty tensor zero sites, `Tensor([unit])` one empty site, and a singleton tensor one site. Site count does not come from total leaves; local grouping remains intact.
+`SiteMapper::from_space(&geometry, &space)` reads the stored top-level partition: a leaf is one site, an empty tensor zero sites, `Tensor([unit])` one empty site, and a singleton tensor one site. Site count does not come from total leaves; local grouping remains intact.
 
 For a chain of site spaces, `mapper.nearest_neighbor_leaf_pairs()` yields
 borrowed pairs in `NearestNeighbors` order. Within each edge it visits the
@@ -91,35 +91,40 @@ Cartesian product in tensor order, right leaf fastest. Empty sites keep
 their positions and contribute no pairs. This operation uses the mapper's
 validated site count and needs no equality or cloning on indices.
 
-MappedGroup for HilbertSpace provides:
+`MappedGroup` for `HilbertSpace` provides:
 
-| Method | Result for `[A⊗B,C⊗D]` |
+| Method | Result for `[A⊗B, C⊗D]` |
 | --- | --- |
-| `leaves_cartesian()` | `[A,C], [A,D], [B,C], [B,D]` |
-| `leaves_zip()` | `[A,C], [B,D]` |
+| `leaves_cartesian()` | `[A, C], [A, D], [B, C], [B, D]` |
+| `leaves_zip()` | `[A, C], [B, D]` |
 | `combine_leaves(FnOnce)` | Custom combination of each site's `Vec<Leaves>` into an iterator. |
 
-Use the same API for arbitrary group arity without per-arity tuple traits. The standard methods use combine_leaves. Cartesian order varies the first site slowest and caches read leaf references for replay without eagerly generating results or cloning Leaves/indices. Zip stops at the shortest stream; both preserve within-site tensor order.
+The same API handles arbitrary group arity without per-arity tuple traits; the standard methods are built on `combine_leaves`. Cartesian order varies the first site slowest and caches read leaf references for replay without eagerly generating results or cloning `Leaves` or indices. Zip stops at the shortest stream; both preserve within-site tensor order.
 
-combine_leaves passes `Vec<syntaqs_core::space::Leaves<'s,I>>` once to FnOnce and returns its iterator unchanged. Item types are unrestricted, without a selection trait. Fully consuming a Cartesian product caches references proportional to the sum of input leaf counts.
+`combine_leaves` passes `Vec<syntaqs_core::space::Leaves<'s, I>>` once to `FnOnce` and returns its iterator unchanged. Item types are unrestricted, without a selection trait. Fully consuming a Cartesian product caches references proportional to the sum of input leaf counts.
 
-An empty site produces no rows without closing gaps. A zero-site group yields one empty row for both methods. One site yields its leaves individually. Custom combiners own their ordering/mapping contract.
+An empty site produces no rows without closing gaps. A zero-site group yields one empty row for both methods. One site yields its leaves individually. Custom combiners own their ordering and mapping contract.
 
-Site order and an independently existing ambient factor order are distinct. Connections neither reorder spaces/states/matrices nor construct tensors. Callers select ambient spaces, axes, and normalization; core handles placement, multiplication, and binding. Selecting one leaf per site differs from enumerating all Pauli assignments across leaves.
+Site order and an independently existing ambient factor order are distinct. Connections neither reorder spaces, states, or matrices nor construct tensors. Callers select ambient spaces, axes, and normalization; core handles placement, multiplication, and binding. Selecting one leaf per site differs from enumerating all Pauli assignments across leaves.
 
-`ExpressionFactory::operator_product_from` accepts any number of
-`(primitive, &factor)` assignments, and `try_operator_product` accepts any number
-of fallible operands. Relations need no per-arity constructor
-or geometry-specific evaluator, and enumeration/mapping require no evaluation
-capabilities.
+[`ExpressionFactory::operator_product_from`](expression-construction.md#1-type-selection-placement-and-collection)
+accepts any number of `(primitive, &factor)` assignments, and
+`try_operator_product` accepts any number of fallible operands. Relations need
+no per-arity constructor or geometry-specific evaluator, and enumeration and
+mapping require no evaluation capabilities.
 
-[pauli_strings.rs](../../examples/src/bin/pauli_strings.rs) demonstrates all supports up to K sites with one spin per site: ordinary iterators select each size-r support for `r=0..=min(K,N)` and assign `3^r` X/Y/Z combinations. The total is `Σ(r=0..min(K,N)) binomial(N,r) × 3^r`, giving 37 terms including identity on three sites up to two-site support. Empty support is one ambient identity, unlike Consecutive<0>. Each occupied factor uses `2 Sx`, `2 Sy`, or `2 Sz`. The identity keeps coefficient 1. Construction needs `C: From<f64>` for the scale, `I: Ord`, `Group: AsRef<[usize]>`, and iteration over the group collection.
-
-K counts sites, not acting leaves. A site containing m spins has `4^m−1` nonidentity Pauli strings. Exhaustive multi-leaf assignments use caller iterators/custom combiners rather than additional standard geometry APIs; this is not included in the current example.
+Exhaustive support enumeration (such as all Pauli strings up to `K` sites) is
+outside the standard `Relation` API and is handled by caller-side iterators or
+custom combiners; see [pauli_strings.rs](../../examples/src/bin/pauli_strings.rs)
+for a single-spin-per-site example.
 
 ## 4. Verification
 
-Test zero/one/two/larger open/periodic chains, length mismatches, non-Clone/non-Eq elements, borrowing identity, nested/empty/variable-length spaces, Cartesian/zip order, top-level partitions and new/from_space agreement, three-/four-site placements, custom errors/role metadata, and lazy range checks.
+Verification covers zero-, one-, two-, and larger open and periodic chains,
+length mismatches, non-`Clone`/non-`Eq` elements, borrowing identity,
+nested/empty/variable-length spaces, Cartesian and zip order, top-level
+partitions and `new`/`from_space` agreement, three- and four-site placements,
+custom errors and role metadata, and lazy range checks.
 
 Numerical model conventions and verification belong in [models](models.md).
 

@@ -1,6 +1,6 @@
 # Composite expressions, placement, binding, and evaluation
 
-Last updated: 2026-12-12
+Updated: 2026-12-12
 
 ## 1. Scope and responsibilities
 
@@ -24,9 +24,7 @@ All elementary factors being composed use one local algebra represented by the s
 
 These responsibilities use the existing space and expression types, without a
 separate composite-structure type or second space tree. Operations need not be
-space methods. The [public API](#3-current-public-api) and
-[shared evaluation contracts](#4-shared-ordinary-and-graded-evaluation) precede
-the [implementation algorithms](#11-storage-and-evaluation-implementation).
+space methods.
 
 Assuming local providers satisfy their contracts, shared machinery supplies composition laws that preserve them. Elementary and composite children recursively follow the same mathematical contracts. Products, actions, and adjoints need not be independently redefined for each composite system.
 
@@ -73,7 +71,7 @@ State exposes domain and codomain as `ℂ→H`; a bound Operator exposes `H→H`
 | `Operator<I, O, C>` operations and evaluation | `group_local`, `commutator`, `anticommutator`, `trace`, `trace_in`, `hs_inner_product`, and `hs_inner_product_in`; grouping is structural and commutator construction is delayed |
 | Errors | `SpaceError` for duplicate factors, `ExpressionError` for composite connection and evaluation, and `DimensionOverflow` for dimension queries |
 
-Named sum and product constructors are sequence-based `sum` / `product`; binary operations use standard `+` / `*`. Index matching and numeric capabilities are required only by operations that need them. Validating composite operations return `Result`; state-action evaluation requires no operator-primitive `Product`. Basis expansion and coordinates follow [basis design](basis.md); norms, normalization, and normalized expectations follow [normalization API contracts](normalization.md#1-norm-and-normalization-apis-and-features). Hilbert-space APIs are in [space design](hilbert-space.md#9-public-apis).
+Named sum and product constructors are sequence-based `sum` / `product`; binary operations use standard `+` / `*`. Index matching and numeric capabilities are required only by operations that need them. Validating composite operations return `Result`; state-action evaluation requires no operator-primitive `Product`. Basis expansion and coordinates follow [basis design](basis.md); norms, normalization, and normalized expectations follow [normalization API contracts](normalization.md#1-apis-and-contracts). Hilbert-space APIs are in [space design](hilbert-space.md#9-public-apis).
 
 ## 4. Shared ordinary and graded evaluation
 
@@ -108,7 +106,7 @@ Empty input is accepted only for a zero-factor unit space, retaining the specifi
 | Operation | Required grading capabilities in shared evaluation |
 | --- | --- |
 | Composite-state evaluate / inner product / norm squared / expectation / expansion / coordinates, including explicit-space variants | O: `HomogeneousParity + ParityOperator` |
-| Composite-operator trace / Hilbert–Schmidt inner product / expansion / coordinates, including explicit-space variants | O: `HomogeneousParity + PartialEq`, C: `PartialEq + Neg<Output=C>` |
+| Composite-operator trace / Hilbert–Schmidt (HS) inner product / expansion / coordinates, including explicit-space variants | `O: HomogeneousParity + PartialEq`, `C: PartialEq + Neg<Output = C>` |
 | Export / norm / normalization / normalized expectation | Inherits capabilities from the invoked core evaluation path |
 
 Construction, placement, binding, sums, products, delayed actions, and adjoints do not uniformly require evaluation capabilities; purely local API bounds are preserved. State action requires no Product on O. P acts through local Act and existing Scale nodes, so crossing signs alone add no One / Neg bounds on C and need no direct parity query on S.
@@ -179,7 +177,8 @@ Within a block, equal ordered primitive products share a coefficient and exact
 zeros are removed. Primitive equality matches natural terms. Coefficient
 equality compares internal block weights when extracting common factors. The
 result omits neutral identity factors and exact unit scales. A scalar addend
-retains its identity and coefficient. [Operator block evaluation](#117-operator-block-evaluation).
+retains its identity and coefficient; see
+[operator block evaluation](#117-operator-block-evaluation).
 
 ## 6. Relations preserved by placement and embedding
 
@@ -270,7 +269,7 @@ Composite children recursively use the same composition laws through their own m
 \psi_1\otimes_*(\psi_2\otimes_*\psi_3).
 ```
 
-This correspondence exchanges no factors and adds no graded sign. Products, actions, inner products, adjoints, and trace agree under it. This is a mathematical consistency requirement; it adds no user-facing regrouping, permutation, or construction-time flattening operation.
+This correspondence exchanges no factors and adds no graded sign. Products, actions, inner products, adjoints, and trace agree under it. This is a mathematical consistency requirement; composition performs no implicit regrouping, permutation, or construction-time flattening (for explicit flattening, see [Hilbert spaces](hilbert-space.md#4-stored-trees-and-compatibility)).
 
 - An empty Tensor is a one-dimensional unit space. Its state `1` and identity operator are even; identity has trace `1`.
 - A single-factor Tensor has the capabilities of that factor.
@@ -287,12 +286,12 @@ Full trace is ordinary unnormalized trace in both ordinary and graded spaces. Fo
 
 It satisfies `Tr(XY) = Tr(YX)` and `Tr(I_H) = dim H`. Cyclicity gains no parity sign; supertrace is not used.
 
-In the ordinary tensor representation, `Tr(A⊗B)=Tr(A)Tr(B)` contracts local
-products and traces. For graded operators, the local parity selection rule
-allows the same scalar reduction on surviving intrinsic terms.
-[Scalar contraction](#115-incremental-scalar-contractions)
+In the ordinary tensor representation, `Tr(A ⊗ B) = Tr(A) Tr(B)` contracts
+local products and traces. For graded operators, the local parity selection
+rule allows the same scalar reduction on surviving intrinsic terms; see
+[incremental scalar contractions](#115-incremental-scalar-contractions).
 
-## 10. Consistency guarantees and verification targets
+## 10. Consistency guarantees
 
 For children satisfying local contracts, composite Hilbert-space composition laws preserve:
 
@@ -362,7 +361,7 @@ Uniquely owned nodes need no record. A new binding starts a fresh check.
 This reuse applies to placement checks only. In arithmetic, each occurrence
 still contributes with its own weight and adjoint orientation.
 
-Space validation precedes evaluation even for zero, zero coefficients, and identity, so invalid indices and spaces are not missed. See [tensor_products.rs](../../examples/src/bin/tensor_products.rs) for usage. Concrete implementations using this shared machinery are documented under [Fermion](local-structure.md#8-fermion-local-algebra) and [Spin-one](local-structure.md#9-spin-one-local-algebra). Extensions outside the current scope appear in [future work](../future-work.md).
+Space validation precedes evaluation even for zero, zero coefficients, and identity, so invalid indices and spaces are not missed. See [tensor_products.rs](../../examples/src/bin/tensor_products.rs) for usage. Concrete implementations using this shared machinery are documented under [Fermion](local-structure.md#8-fermion-local-algebra) and [spin-1](local-structure.md#9-spin-one-local-algebra). Extensions outside the current scope appear in [future work](../future-work.md).
 
 ### 11.2. Ordinary representation of fermions
 
@@ -550,7 +549,8 @@ positions. A single-component identity uses its own basis index and
 coefficient. General identities share their local choices across spectators.
 `expand()` reconstructs the surviving coordinates using shared placed nodes
 for equal factor positions and basis indices. Trace and HS use the evaluated
-operator blocks directly. [Direct coordinate generation](basis.md#operator-coordinate-generation)
+operator blocks directly; see
+[direct coordinate generation](basis.md#operator-coordinate-generation).
 
 ### 11.7. Operator block evaluation
 

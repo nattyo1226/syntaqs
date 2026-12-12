@@ -1,11 +1,11 @@
 # Documentation guide
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
-Use this guide to find a feature's current contract or choose a home for new
+Use this guide to locate current specifications or choose a home for new
 documentation. Read [requirements](requirements.md) for accepted scope and
 [architecture](architecture.md) for component responsibilities, then follow the
-feature links below for APIs and mathematical conditions.
+feature links below for APIs and mathematical contracts.
 
 These documents describe the current checkout. For an installed release, use
 [the selected version tag's documentation](installation.md).
@@ -15,26 +15,23 @@ These documents describe the current checkout. For an installed release, use
 | Document | Contents |
 | --- | --- |
 | [installation](installation.md) | Version-tagged dependencies, release documentation, and optional crates/features. |
-| [requirements](requirements.md) | What the project builds: its purpose, scope, and functional requirements. |
-| [architecture](architecture.md) | An overview of what it provides: the overall structure and allocation of responsibilities. |
-| [future-work](future-work.md) | Features to implement and candidates not yet adopted. Details belong in `future-work/`. |
-| `design/` | The API, mathematical contracts, constraints, and implementation of each feature currently provided. |
-| `decisions/` | Consequential design choices, their rationale, and reference baselines. |
-| `plans/` | Plans and progress for work currently being implemented. |
+| [requirements](requirements.md) | Accepted purpose, scope, and functional and non-functional requirements. |
+| [architecture](architecture.md) | System overview, crate responsibilities, dependency direction, and module layout. |
+| [future-work](future-work.md) | Deferred investigations and unadopted proposals. Substantial proposals live in `future-work/`. |
+| `design/` | Current feature APIs, mathematical contracts, constraints, and shared verification procedures (`design/verification.md`). |
+| `decisions/` | Consequential design decisions, rationale, and reference baselines. |
+| `plans/` | Temporary plans and progress records for active multi-stage development tasks. |
 
-Keep detailed current specifications in the corresponding design documents and
-link to them from requirements and architecture. Unimplemented proposals belong
-in future work.
+Keep detailed current specifications in `design/` and link to them from
+requirements and architecture rather than duplicating them. Unimplemented
+proposals belong in `future-work.md` and `future-work/`.
 
-Create a plan in `plans/<task>/` when the work benefits from multiple stages,
+Create a plan in `plans/<task>/` when work benefits from multiple stages,
 especially investigation or design before implementation; straightforward
 changes need no plan. A plan's README states its objective, scope, stages,
-progress, and completion criteria. Completed steps remain part of an active
-plan's progress record.
-
-Once the work is complete and merged, preserve lasting specifications and
-conventions in permanent documents, update incoming references, and remove the
-completed plan. Create `plans/` only when needed.
+progress, and completion criteria. Once the work is complete and merged, move
+durable specifications into permanent documents, update incoming references,
+and remove the completed plan. Create `plans/` only when needed.
 
 ## 2. Feature details
 

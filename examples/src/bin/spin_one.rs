@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(state.space().dim::<Ket>()?, 9);
     assert_close(state.expectation(&zz)?, Complex::new(-1.0, 0.0));
 
-    // The model helpers use -J for bilinear coupling, as in spin-half.
+    // The model helpers use -J for bilinear coupling, as in spin-1/2.
     // A two-site periodic chain has one bond, counted once.
     let sites = [a, b];
     let chain = Chain::new(2, Boundary::Periodic);
@@ -89,9 +89,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sparse.data().nnz()
         );
 
-        let dense: Exported<Vec<Complex<f64>>, _> = blbq.export(MatrixArgs::new(&SzBasis))?;
+        let dense: Exported<Vec<Complex<f64>>, _> = (&blbq).export(MatrixArgs::new(&SzBasis))?;
         let sparse: Exported<sprs::CsMat<Complex<f64>>, _> =
-            blbq.export(MatrixArgs::new(&SzBasis))?;
+            (&blbq).export(MatrixArgs::new(&SzBasis))?;
         assert_eq!(dense.metadata().shape(), [9, 9]);
         for (left, right) in dense.data().iter().zip(sparse.data().to_dense().iter()) {
             assert_close(*left, *right);

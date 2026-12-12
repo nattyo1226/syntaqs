@@ -21,16 +21,17 @@ Public analysis types are defined under `family`, `representation`, `invariant`,
 `lie_bracket` are defined at the crate root.
 
 `OperatorFamily<E>` uses the sealed `FamilyExpression` adapter for core's
-`LocalOperator<O,Complex<R>>` and `Operator<I,O,Complex<R>>`, with R=f32/f64.
-Primitives supply Product, Adjoint, Trace, Identity, and PartialEq; placed inputs
+`LocalOperator<O, Complex<R>>` and `Operator<I, O, Complex<R>>`, with `R` = `f32` or `f64`.
+Primitives supply `Product`, `Adjoint`, `Trace`, `Identity`, and `PartialEq`; placed inputs
 also require `HomogeneousParity` and `I: Ord`. They need no `ParityOperator`.
-No Clone on primitives or indices,
-Dimension, state type, state basis, or physical matrix export is required.
-The metric is fixed normalized HS, `Tr(A†B)/D`. Placed operators use
+No `Clone` on primitives or indices, `Dimension`, state type, state basis, or
+physical matrix export is required. The metric is the fixed
+[dimension-normalized Hilbert–Schmidt (HS) inner product](primitive-expression.md#41-dimension-normalized-hilbertschmidt-inner-products),
+`Tr(A†B)/D`. Placed operators use
 [scaled core contractions](numerics.md#4-composite-contraction-arithmetic)
 with `R: BinaryScale` for both supported precisions.
 
-`new(inputs)` rejects empty input and preserves order and original expression
+`OperatorFamily::new(inputs)` rejects empty input and preserves order and original expression
 handles. Local context is `()`. For placed operators it selects the first
 available binding, requires all existing bindings to agree, and validates every
 referenced factor. Entirely unbound placed inputs require `new_in(inputs, &space)`.
@@ -103,8 +104,8 @@ Lie collects matching natural terms before local HS contraction. Composite
 HS contraction receives the expression and its context directly. The core
 evaluator collects matching terms within blocks and keeps independent blocks
 factored. Collection combines coefficients using primitive equality and removes
-exact zeros. Distinct natural primitives may still have linear relations.
-[Residual accuracy proposals](../future-work/evaluation-improvements.md#1-lie-residual-accuracy).
+exact zeros. Distinct natural primitives may still have linear relations; see
+[residual accuracy proposals](../future-work/evaluation-improvements.md#1-lie-residual-accuracy).
 
 ### 3.1. Numerical settings and defaults
 
@@ -217,13 +218,14 @@ Its `passed()` requires all these checks to pass. Closure is not required.
 
 Both basis changes validate the reconstructed operators for Hermiticity
 and independence. For orthonormalization the returned family must pass
-`orthonormality` with the original settings. For orthogonalization, form
-the off-diagonal entries of the output Gram matrix divided by the product
-of the two corresponding norms. The Frobenius norm of these entries must
-pass the residual check at scale `sqrt(n)`. This checks angles independently
-of column length. A failed residual returns `LieError::ConstraintResidual`
-with its measured value and bound. Neither operation retries with altered
-tolerances or automatically reorthogonalizes the output.
+`orthonormality` with the original settings. For orthogonalization,
+`orthogonalize` forms the off-diagonal entries of the output Gram matrix
+divided by the product of the two corresponding norms. The Frobenius norm of
+these entries must pass the residual check at scale `sqrt(n)`. This checks
+angles independently of column length. A failed residual returns
+`LieError::ConstraintResidual` with its measured value and bound. Neither
+operation retries with altered tolerances or automatically reorthogonalizes
+the output.
 
 ## 6. Adjoint commutant and center
 
@@ -374,18 +376,18 @@ omit multiplicative identity factors and scales whose coefficient equals one.
 Scalar addends and other nonzero coefficients retain their computed values,
 including coefficients close to one. Disjoint product blocks stay factored.
 The collected expressions are checked for Hermiticity, independence, and
-orthonormality. Display renders their stored syntax.
-[Expression formatting](expression-formatting.md#1-scope-and-type-bounds).
+orthonormality. `Display` renders their stored syntax (see
+[expression formatting](expression-formatting.md#1-scope-and-type-bounds)).
 Component `orthogonalize`/`orthonormalize` methods compose the new transformation
 with the retained source coordinates and validate the final collected expressions.
 
-Numerical settings govern validity. In particular family decomposition inherits
+Numerical settings govern validity. In particular, family decomposition inherits
 the projection/closure residual evaluator described above: cancellation in some
-nonorthonormal expressions can exceed strict default tolerances, and any override
+non-orthonormal expressions can exceed strict default tolerances, and any override
 must be explicit. Internal decomposition never relaxes them. Seeds reproduce the
 sampling path within the same numerical environment; no bitwise guarantee across
 LAPACK implementations or platforms is asserted. Different valid runs may change
-component order or eigenvectors; compare component spans/projectors and invariants.
+component order or eigenvectors; compare component spans, projectors, and invariants.
 
 ## 8. Verification
 
@@ -394,67 +396,67 @@ cover solves, complete right nullspaces including wide/empty matrices, symmetric
 spectra, tolerance overrides, and invalid numerical data at both precisions.
 [Gram tests](../../crates/syntaqs-lie/src/family/gram/tests.rs) check independent
 rank cutoffs, equality at the threshold, the angular defect, and the numbers
-of input and output spectral analyses and LU factorizations. For workspace
-commands, native linkage checks and CI coverage, see [verification](verification.md).
+of input and output spectral analyses and LU factorizations.
 
 [Public family tests](../../crates/syntaqs-lie/tests/operator_family.rs) compare
-against independent small matrices at both precisions, covering nonorthonormal
+against independent small matrices at both precisions, covering non-orthonormal
 projection, real basis changes, in/out-of-span targets, complex expression
 coefficients, context errors, singularity, overrides, and tiny residuals.
 An ordinary 32-factor product of local sums checks that contraction and projection
 do not enumerate all primitive strings.
 [Collection tests](../../tests/tests/core_collect_terms.rs) independently check
-ordinary/graded signs and primitives without Clone or Dimension. General native
-linkage and check commands are in [verification](verification.md).
+ordinary/graded signs and primitives without `Clone` or `Dimension`.
 
 [Representation tests](../../crates/syntaqs-lie/tests/representations.rs) check
-two spin-half conventions. For `[Sx,Sy,Sz,I]` they verify
-`G=diag(1/4,1/4,1/4,1)`, cyclic structure constants +1 and reversed
-constants −1, and `K=diag(−2,−2,−2,0)`. The Pauli family `[2 Sx,2 Sy,2 Sz]`
-has constants ±2 and `K=−8I`. The tests also cover abelian zero Killing forms, antisymmetry,
-Jacobi, direct and coefficient adjoint actions, nonorthonormal transforms,
-`K_new=U^T K_old U`, closure failures, orthogonalization, and numerical/context
+two spin-1/2 conventions. For `[Sx, Sy, Sz, I]` they verify
+`G = diag(1/4, 1/4, 1/4, 1)`, cyclic structure constants `+1` and reversed
+constants `-1`, and `K = diag(-2, -2, -2, 0)`. The Pauli family `[2 Sx, 2 Sy, 2 Sz]`
+has constants `±2` and `K = -8I`. The tests also cover abelian zero Killing forms, antisymmetry,
+Jacobi, direct and coefficient adjoint actions, non-orthonormal transforms,
+`K_new = U^T K_old U`, closure failures, orthogonalization, and numerical/context
 errors at both precisions. A two-mode odd-Majorana example compares the ordinary
 graded bracket against independent Jordan–Wigner matrices. Capability coverage
 also exercises representations and orthonormalization without primitive/index
-Clone, Dimension, or state traits.
+`Clone`, `Dimension`, or state traits.
 
 [Invariant tests](../../crates/syntaqs-lie/tests/invariants.rs) compare full
-commutant spans and center projectors against independent su(2) block matrices,
+commutant spans and center projectors against independent `su(2)` block matrices,
 including a single factor, two simple factors, one- and multidimensional centers,
-purely abelian families, real nonorthonormal basis changes, and a graded example.
+purely abelian families, real non-orthonormal basis changes, and a graded example.
 They check original-coordinate residuals, reconstruction, complete orthogonal
 center/complement spans, absence cases, rank/residual overrides, and invalid
-preconditions at f32/f64. Internal tests distinguish symmetric/full dimensions
+preconditions at `f32`/`f64`. Internal tests distinguish symmetric/full dimensions
 and verify orthonormal generator/action transforms and symmetric constraints.
-Capability tests also cover these APIs without primitive/index Clone, Dimension,
+Capability tests also cover these APIs without primitive/index `Clone`, `Dimension`,
 state, or state-basis traits.
 
 [Decomposition tests](../../crates/syntaqs-lie/tests/decomposition.rs) compare
-center and ideal projectors with independent su(2) blocks at f32/f64, including
+center and ideal projectors with independent `su(2)` blocks at `f32`/`f64`, including
 one to three simple factors, purely abelian input, one- and multidimensional
-centers, real nonorthonormal changes, graded generators, coordinate reconstruction,
+centers, real non-orthonormal changes, graded generators, coordinate reconstruction,
 component orthogonalization, seed reproducibility, invalid settings, and exhausted
 spectral grouping. Local and placed identity centers and simple-ideal generators
 exercise unit scale omission. Default-tolerance shears and cyclic changes with explicit
 residual overrides are both covered. Internal tests inject an accidental spectral
 collision, verify retry/exhaustion behavior, and reject invariant unsplit direct
 sums and nonideal partitions. [Controlled reconstruction tests](../../crates/syntaqs-lie/src/decomposition/spectral/tests.rs)
-exercise recovery, exhaustion and immediate rejection of nonfinite data
+exercise recovery, exhaustion, and immediate rejection of nonfinite data
 without relying on a provider-specific eigensystem. Capability tests also exercise decomposition
-without primitive/index Clone, Dimension, or state traits.
+without primitive/index `Clone`, `Dimension`, or state traits.
 
 [Higher-dimensional decomposition tests](../../tests/tests/lie_decomposition.rs)
-check that su(3) remains one eight-dimensional simple ideal and that a mixed
-su(3) + su(2) family recovers separate eight- and three-dimensional ideals.
+check that `su(3)` remains one eight-dimensional simple ideal and that a mixed
+`su(3) + su(2)` family recovers separate eight- and three-dimensional ideals.
 Both precisions use default tolerances and compare component projectors after
 undoing the input mixing and applying independently specified HS norms.
 
 The runnable [lie_algebra example](../../examples/src/bin/lie_algebra.rs) exercises
-the public workflow on su(2) + su(2) + u(1), including explicit residual and seed
+the public workflow on `su(2) + su(2) + u(1)`, including explicit residual and seed
 settings and application-owned native linkage. Shared
 [Lie integration tests](../../tests/tests/lie_analysis.rs) compare complete
 workflows for spin, fermion, three-level, and graded algebras against independent
-matrices at both precisions. Operator-only adapters lack Clone, Dimension, Basis,
+matrices at both precisions. Operator-only adapters lack `Clone`, `Dimension`, `Basis`,
 state, and action capabilities; an 80-factor spectator case exercises projection,
 representations, center, and decomposition without a physical action matrix.
+For workspace commands, native linkage checks, and CI coverage, see
+[verification](verification.md).

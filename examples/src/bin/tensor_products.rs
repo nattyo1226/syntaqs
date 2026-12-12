@@ -9,7 +9,7 @@ type Spin = SpinHalf<Complex<f64>>;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a = HilbertSpace::factor("a");
     let b = HilbertSpace::factor("b");
-    // Spin-half has trivial grading: every primitive is even and P = I.
+    // Spin-1/2 has trivial grading: every primitive is even and P = I.
     assert_eq!(Op::Sx.parity(), Parity::Even);
     assert_eq!(Ket::Down.parity(), Parity::Even);
     assert_eq!(Op::parity_operator(), Op::I);
