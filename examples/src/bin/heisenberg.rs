@@ -1,4 +1,4 @@
-#[cfg(feature = "export")]
+#[cfg(feature = "lie")]
 extern crate blas_provider as _;
 
 use num_complex::Complex;

@@ -1,3 +1,6 @@
+#[cfg(feature = "lie")]
+extern crate blas_provider as _;
+
 use num_complex::Complex;
 use syntaqs_core::prelude::*;
 use syntaqs_fermion::prelude::*;
