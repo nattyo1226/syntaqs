@@ -213,35 +213,5 @@ where
     Ok(result)
 }
 
-/// Checks Gram eigenvalues directly, with a separately reported cutoff.
-pub(crate) fn gram_spectrum<R>(
-    matrix: &Array2<R>,
-    options: &NumericalOptions<R>,
-) -> Result<(Spectrum<R>, R), NumericalError>
-where
-    R: Float + Scalar<Real = R> + Lapack,
-    NumericalOptions<R>: Default,
-{
-    let spectrum = symmetric_eigen(matrix, options)?;
-    let largest = spectrum.values.iter().copied().fold(R::zero(), Float::max);
-    let threshold = options.gram_cutoff(matrix.nrows())? * largest;
-    finite([threshold])?;
-    if spectrum.values.iter().any(|&value| value < -threshold) {
-        return Err(NumericalError::IndefiniteGram);
-    }
-    let rank = spectrum
-        .values
-        .iter()
-        .filter(|&&value| value > threshold)
-        .count();
-    if rank != matrix.nrows() {
-        return Err(NumericalError::SingularBasis {
-            rank,
-            dimension: matrix.nrows(),
-        });
-    }
-    Ok((spectrum, threshold))
-}
-
 #[cfg(test)]
 mod tests;

@@ -132,3 +132,28 @@ macro_rules! precision_tests {
 }
 precision_tests!(single, f32);
 precision_tests!(double, f64);
+
+#[test]
+fn fixed_center_failure_does_not_draw_a_sample() {
+    type Local = LocalOperator<SpinOp, Complex<f64>>;
+    let options = NumericalOptions::<f64>::default();
+    // The small imaginary part passes the absolute input tolerance. Unit
+    // normalization amplifies it beyond the same bound in the fixed center.
+    let scalar = Local::identity().scaled(Complex::new(1e-4, 1e-13));
+    let family = OperatorFamily::new(
+        [SpinOp::Sx, SpinOp::Sy, SpinOp::Sz]
+            .map(|op| Local::primitive(op).scaled(2.))
+            .into_iter()
+            .chain([scalar]),
+    )
+    .unwrap();
+    let adjoint = family.structure_constants(&options).unwrap().adjoint();
+    assert!(matches!(
+        adjoint.center(),
+        Err(LieError::NonHermitianElement { .. })
+    ));
+    let result = decompose_with_sampler(&adjoint, &DecompositionOptions::default(), |_, _| {
+        panic!("resampling cannot change the center")
+    });
+    assert!(matches!(result, Err(LieError::NonHermitianElement { .. })));
+}

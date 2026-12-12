@@ -194,3 +194,13 @@ macro_rules! precision_tests {
 }
 precision_tests!(single, f32);
 precision_tests!(double, f64);
+
+#[test]
+fn split_checks_cross_overlaps_even_for_individually_orthonormal_families() {
+    let settings = NumericalOptions::<f64>::default();
+    let z = LocalOperator::<SpinOp, Complex<f64>>::primitive(SpinOp::Sz).scaled(2.);
+    let part = OperatorFamily::new([z]).unwrap();
+    assert!(part.orthonormality(&settings).unwrap().passed());
+    assert!(matches!(check_split(Some(&part),Some(&part),&settings),
+        Err(LieError::ConstraintResidual{operation:"joint center and complement orthonormality", check,..}) if !check.passed()));
+}

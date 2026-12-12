@@ -162,12 +162,12 @@ pub enum LieError<R> {
         /// Spectral grouping and validation diagnostics for every failed attempt.
         attempts: Vec<crate::DecompositionAttempt<R>>,
     },
-    /// A computed constraint-nullspace vector fails the residual tolerance.
+    /// A computed constraint vector or reconstructed basis fails the residual tolerance.
     #[error("{operation} candidate {index} exceeds the constraint residual tolerance")]
     ConstraintResidual {
-        /// Operation whose linear constraints were checked.
+        /// Operation whose residual was checked.
         operation: &'static str,
-        /// Index of the returned candidate basis vector or matrix.
+        /// Candidate index, or zero for a single family-wide check.
         index: usize,
         /// Aggregate residual norm, reference scale, and effective bound.
         check: crate::ToleranceCheck<R>,

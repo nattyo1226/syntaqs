@@ -18,6 +18,16 @@ pub struct IndependenceReport<R> {
 }
 
 impl<R> IndependenceReport<R> {
+    pub(crate) fn require_independent(&self) -> Result<(), NumericalError> {
+        if self.is_independent() {
+            Ok(())
+        } else {
+            Err(NumericalError::SingularBasis {
+                rank: self.rank,
+                dimension: self.dimension,
+            })
+        }
+    }
     /// Whether every family direction is independent under the Gram cutoff.
     pub fn is_independent(&self) -> bool {
         self.rank == self.dimension
@@ -53,4 +63,56 @@ impl<'a, E: FamilyExpression> FamilyValidation<'a, E> {
     pub fn passed(&self) -> bool {
         self.hermiticity.iter().all(ToleranceCheck::passed) && self.independence.is_independent()
     }
+}
+
+pub(super) fn require_hermitian<R: Float>(checks: &[ToleranceCheck<R>]) -> Result<(), LieError<R>> {
+    for (index, &check) in checks.iter().enumerate() {
+        if !check.passed() {
+            return Err(LieError::NonHermitianElement { index, check });
+        }
+    }
+    Ok(())
+}
+
+impl<E: FamilyExpression> FamilyValidation<'_, E> {
+    pub(crate) fn require_valid(&self) -> Result<(), LieError<E::Real>> {
+        require_hermitian(&self.hermiticity)?;
+        Ok(self.independence.require_independent()?)
+    }
+}
+
+pub(super) fn norm<E: FamilyExpression>(
+    operator: &E,
+    context: &E::Context,
+    scale_squared: E::Real,
+    options: &NumericalOptions<E::Real>,
+) -> Result<E::Real, LieError<E::Real>>
+where
+    NumericalOptions<E::Real>: Default,
+{
+    let value = operator.hs_in(operator, context)?;
+    finite([value.re, value.im, scale_squared])?;
+    let scale = scale_squared.max(value.re.hypot(value.im));
+    Ok(squared_norm(value, scale, options)?.sqrt())
+}
+
+pub(super) fn hermiticity<E: FamilyExpression>(
+    operator: &E,
+    context: &E::Context,
+    operator_norm: E::Real,
+    options: &NumericalOptions<E::Real>,
+) -> Result<ToleranceCheck<E::Real>, LieError<E::Real>>
+where
+    NumericalOptions<E::Real>: Default,
+{
+    let difference = E::sum_in(
+        vec![
+            operator.clone(),
+            operator.adjoint_expression().scaled_real(-E::Real::one()),
+        ],
+        context,
+    )?;
+    let sum_norm = operator_norm + operator_norm;
+    let defect = norm(&difference, context, sum_norm * sum_norm, options)?;
+    Ok(options.hermiticity.check(defect, operator_norm)?)
 }

@@ -113,6 +113,8 @@ impl<E: FamilyExpression> OperatorFamily<E> {
     }
 }
 
+mod gram;
+
 /// Gram matrices and projection results.
 pub mod projection;
 /// Family transformations and orthonormality reports.

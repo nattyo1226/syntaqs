@@ -30,29 +30,20 @@ It does not establish a promise to accept nonfinite analysis inputs.
   unbound inputs in an explicit family, and an instrumented unselected
   operator. Keep full context checks at family construction and preserve
   nonzero weights in general transforms.
-  [Existing selection tests](../../../crates/syntaqs-lie/tests/representations.rs#L290-L326)
+  [Existing selection tests](../../../crates/syntaqs-lie/tests/representations.rs#L312-L348)
 
 ## [P2] ARCH-02 Separate Gram validation from LU factorization
 
-[GramMatrix::independence](../../../crates/syntaqs-lie/src/family/projection.rs#L228-L254)
-and [gram_spectrum](../../../crates/syntaqs-lie/src/numerical/kernels.rs#L216-L244)
-independently compute the spectral cutoff, negative-eigenvalue policy and
-rank. The first discards the eigenvectors. The second requires full rank.
-Changing the cutoff classification requires both implementations to agree.
+**Resolved in [Phase 1](phase-1/README.md).** The original orthogonalization
+path ran two eigensolves and one LU on the input Gram matrix. Independent
+rank policies in projection and the numerical kernel could drift.
 
-[orthogonal_transform_matrix](../../../crates/syntaqs-lie/src/family/transform.rs#L175-L189)
-calls [factorize](../../../crates/syntaqs-lie/src/family/projection.rs#L276-L305)
-and discards its LU result, then requests the spectrum again. That path
-performs two symmetric eigensolves and one LU factorization on the same
-Gram data. [Center extraction](../../../crates/syntaqs-lie/src/invariant.rs#L226-L237)
-inherits the same cost. These counts follow from the call graph.
-
-- [ ] Compute the eigenpairs and rank diagnostics together. Let each
-  caller decide whether to report or reject dependence. Share Hermiticity
-  and imaginary-entry checks, reserve LU
-  for solving coordinates, and preserve the independent SVD cutoff. Verify
-  one eigensolve and no LU per basis change, acceptance at the cutoff boundary,
-  error precedence and [reconstructed output checks](correctness.md#p2-bug-01-successful-basis-changes-can-fail-their-own-orthonormality-check).
+- [x] Share [one Gram analysis](../../../crates/syntaqs-lie/src/family/gram.rs)
+  between rank classification and the transform. Require full rank only
+  where needed. Keep [LU](../../../crates/syntaqs-lie/src/family/projection.rs#L153-L168)
+  on the coordinate solve path.
+- [x] [Check counts and thresholds](../../../crates/syntaqs-lie/src/family/gram/tests.rs).
+  A basis change has one input spectrum, one independent output check and no LU.
 
 ## [P2] ARCH-03 Keep state shape invariants inside the term table
 
@@ -99,8 +90,8 @@ No mismatched result was observed for valid coordinates.
 ## [P2] ARCH-05 Make the core and Lie integration boundary explicit
 
 Three public methods hidden from rustdoc implement
-[compact local collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L63-L79),
-[conditional commutator collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L108-L143)
+[compact local collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L29-L44),
+[conditional commutator collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L83-L108)
 and [batched HS contraction](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L301-L331).
 The [Lie adapter](../../../crates/syntaqs-lie/src/expression.rs#L89-L135)
 must interpret `None` as a request to rebuild the symbolic bracket, decide
@@ -204,7 +195,7 @@ The [Lie crate root](../../../crates/syntaqs-lie/src/lib.rs#L73-L80) suppresses
 `--force-warn dead-code` reported the [general solver](../../../crates/syntaqs-lie/src/numerical/kernels.rs#L185-L214).
 Only [kernel tests](../../../crates/syntaqs-lie/src/numerical/kernels/tests.rs#L20-L57)
 use it. It applies the SVD rank policy. The production
-[projection solve](../../../crates/syntaqs-lie/src/family/projection.rs#L349-L365)
+[projection solve](../../../crates/syntaqs-lie/src/family/projection.rs#L208-L224)
 uses a retained LU after a separate Gram cutoff. Tests of the former do
 not exercise that production path.
 

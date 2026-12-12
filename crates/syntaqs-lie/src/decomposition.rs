@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use ndarray::{Array1, Array2, Axis, Slice};
 use ndarray_linalg::{Lapack, Scalar};
-use num_traits::{Float, Zero};
+use num_traits::Float;
 
 use crate::{
     AdjointRepresentation, ConstraintDiagnostics, FamilyExpression, LieError, NumericalError,
@@ -83,24 +83,38 @@ where
         &self,
         options: &NumericalOptions<E::Real>,
     ) -> Result<Self, LieError<E::Real>> {
-        let transform = self.family.orthogonalize(options)?;
-        component(
-            self.source,
-            self.coordinates.dot(transform.matrix()),
-            options,
-        )
+        self.change_basis(options, false)
     }
     /// Orthonormalizes this component and retains coordinates in the original source.
     pub fn orthonormalize(
         &self,
         options: &NumericalOptions<E::Real>,
     ) -> Result<Self, LieError<E::Real>> {
-        let transform = self.family.orthonormalize(options)?;
-        component(
-            self.source,
-            self.coordinates.dot(transform.matrix()),
+        self.change_basis(options, true)
+    }
+
+    fn change_basis(
+        &self,
+        options: &NumericalOptions<E::Real>,
+        normalize: bool,
+    ) -> Result<Self, LieError<E::Real>> {
+        let (matrix, _) = self
+            .family
+            .gram(options)?
+            .checked_spectrum()?
+            .into_transform(normalize);
+        let result = component(self.source, self.coordinates.dot(&matrix), options)?;
+        result.family.require_basis(
             options,
-        )
+            normalize,
+            if normalize {
+                "component orthonormality"
+            } else {
+                "component orthogonality"
+            },
+            0,
+        )?;
+        Ok(result)
     }
 }
 
@@ -155,13 +169,13 @@ pub enum DecompositionFailure<R> {
         /// Number of spectral groups produced under the configured gap.
         found: usize,
     },
-    /// A numerical invariant or complete-splitting check failed.
+    /// An invariant, complete-splitting check or reconstructed basis rank failed.
     Validation,
-    /// A candidate's restricted constraint analysis failed its residual check.
+    /// A restricted constraint or reconstructed ideal exceeded a tolerance.
     ConstraintResidual {
-        /// Restricted analysis whose constraints could not be satisfied.
+        /// Failed constraint or reconstruction check.
         operation: &'static str,
-        /// Failed constraint basis-vector index.
+        /// Failed constraint vector or reconstructed ideal index.
         index: usize,
         /// Residual measurement and effective tolerance bound.
         check: ToleranceCheck<R>,
@@ -180,7 +194,7 @@ pub struct DecompositionAttempt<R> {
     /// Contiguous ranges of eigenvalue/vector indices, joining adjacent gaps
     /// less than or equal to the threshold.
     pub groups: Vec<Range<usize>>,
-    /// Invariant checks, absent when component counts or restricted constraints reject the candidate.
+    /// Internal checks, retained even if reconstruction subsequently fails.
     pub validation: Option<DecompositionValidation<R>>,
     /// Rejection reason, or `None` for the accepted final candidate.
     pub failure: Option<DecompositionFailure<R>>,
@@ -241,10 +255,13 @@ impl<'a, E: FamilyExpression> LieDecomposition<'a, E> {
 }
 
 mod spectral;
+mod validation;
 
+#[cfg(test)]
+use spectral::groups;
 use spectral::{Sampler, component, decompose_with_sampler};
 #[cfg(test)]
-use spectral::{groups, validate_candidate};
+use validation::validate_candidate;
 
 impl<'a, E: FamilyExpression> AdjointRepresentation<'a, E>
 where

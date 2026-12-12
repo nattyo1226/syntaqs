@@ -28,7 +28,7 @@ matrix or integer Hilbert-space dimension.
 previously multiplied N overlaps of 1/4 and stopped when the product rounded to
 zero. The outer coefficients entered only after this loop. At N = 75,
 2⁻¹⁵⁰ rounds to zero in f32 although both 2⁷⁵ and the final answer fit.
-[Projection](../../../crates/syntaqs-lie/src/family/projection.rs#L395-L424)
+[Projection](../../../crates/syntaqs-lie/src/family/projection.rs#L246-L285)
 then treated the computed zero as an exact span match. This differs from
 [overflow during additive collection](../../future-work/evaluation-improvements.md#9-extreme-coefficients-in-composite-hilbertschmidt-products).
 There is no cancellation in this example.
@@ -52,11 +52,11 @@ The [HS contract](../../design/primitive-expression.md#41-dimension-normalized-h
 
 ## [P2] BUG-01 Successful basis changes can fail their own orthonormality check
 
-[Orthonormalization](../../../crates/syntaqs-lie/src/family/transform.rs#L141-L167)
-and [center extraction](../../../crates/syntaqs-lie/src/invariant.rs#L302-L341)
-promise [HS-orthonormal families](../../../crates/syntaqs-lie/src/invariant.rs#L68-L73).
-They validate inputs but omit a check on the returned expressions. [Decomposition](../../../crates/syntaqs-lie/src/decomposition/spectral.rs#L24-L56)
-does check the reconstructed family.
+**Resolved in [Phase 1](phase-1/README.md).** At the reviewed revision
+only decomposition checked the reconstructed orthonormal family. The
+[transform](../../../crates/syntaqs-lie/src/family/transform.rs#L124-L171)
+and [center split](../../../crates/syntaqs-lie/src/invariant.rs#L264-L303)
+now validate their outputs too.
 
 For local spin-half with `Complex<f64>` and default settings, use `Z = 2 Sz`
 and `[Z, Z + 10^−4 I]`. These commuting generators are Hermitian. The
@@ -67,46 +67,33 @@ succeeded. Calling `orthonormality` on either returned family measured
 same reconstructed center with `ConstraintResidual`. Replacing 10^−4 by
 10^−2 made all three succeed in this run.
 
-- [ ] Share a check of the final expressions across transformations, center
-  extraction and decomposition. Check the reconstructed Gram
-  matrix, including the center–complement cross block when both exist. Report
-  an error with diagnostics or refine the transform with the same settings. Account
-  for the cost of extra HS evaluations and avoid recomputing them between
-  stages.
-- [ ] Use an ill-conditioned but independent family and a well-scaled
-  control at each precision. A successful result must satisfy the recorded
-  tolerances on the expressions it returns. Keep the independent
-  [center and complement checks](../../../crates/syntaqs-lie/tests/invariants.rs#L171-L219).
+- [x] Reject failed output checks explicitly without automatic refinement.
+  Check cross overlaps between center and complement.
+- [x] Exercise ill-conditioned inputs at both precisions in the
+  [basis-change regressions](../../../crates/syntaqs-lie/tests/representations.rs#L290-L310).
 
 ## [P2] BUG-02 Reconstruction failure bypasses the remaining spectral attempts
 
-The [sampling loop](../../../crates/syntaqs-lie/src/decomposition/spectral.rs#L297-L330)
-records candidate failures and breaks on valid internal axes.
-[Component construction and validation](../../../crates/syntaqs-lie/src/decomposition/spectral.rs#L332-L353)
-happen after the break. A candidate-dependent orthonormality residual
-escapes as a bare error, losing the attempt history and any remaining
-opportunities to try a different sample. This is a false rejection,
-with no evidence of an incomplete decomposition being returned as valid.
+**Resolved in [Phase 1](phase-1/README.md).** The original loop accepted
+the internal axes before reconstructing the sampled operators. The
+[sampling loop](../../../crates/syntaqs-lie/src/decomposition/spectral.rs#L178-L220)
+now records failures through reconstruction.
 
 To reproduce the failure, use the [two commuting spin triples](../../../crates/syntaqs-lie/src/decomposition/tests.rs#L15-L27)
 in f64 with single-threaded OpenBLAS, `residual.absolute = 0`, `residual.relative = 3.5e-16`, and
 other defaults. At seed 17, budgets of 1 and 8 returned the same
 `ConstraintResidual` for reconstructed component 1. Its defect was
 6.77 × 10^−16 against 6.06 × 10^−16. The very next sample succeeded with
-two simple ideals. The [sampler](../../../crates/syntaqs-lie/src/decomposition/spectral.rs#L60-L81)
+two simple ideals. The [sampler](../../../crates/syntaqs-lie/src/decomposition/spectral.rs#L24-L50)
 consumes two draws here, so the next starting state was
 `17 + 2 × 0x9e3779b97f4a7c15` modulo 2^64, or `4354685564936845371`.
 This tight tolerance makes the specific seed sensitive to the numerical
 environment.
 
-- [ ] Include sample-dependent reconstruction checks in the
-  [attempt decision](../../design/lie.md#7-complete-center-and-simple-ideal-decomposition)
-  and retain their diagnostics. Keep a fixed center failure, invalid data and
-  backend errors outside the retry path. Sampling cannot change those outcomes.
-- [ ] Extend the [controlled sampler tests](../../../crates/syntaqs-lie/src/decomposition/tests.rs#L28-L84)
-  with a failed reconstruction followed by success, and a case where every
-  candidate fails. Assert the number of draws, recorded failure reason, seed
-  and exhausted budget. Avoid pinning an exact LAPACK-dependent seed in CI.
+- [x] Check the fixed center before sampling. Accept only fully reconstructed
+  and validated ideal families.
+- [x] [Controlled tests](../../../crates/syntaqs-lie/src/decomposition/spectral/tests.rs)
+  cover recovery, exhaustion and immediate nonfinite errors in both precisions.
 
 ## [P3] BUG-03 Normalization drops the expression error from the source chain
 

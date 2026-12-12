@@ -6,8 +6,8 @@ use num_traits::{Float, One, Zero};
 use crate::{
     FamilyExpression, FamilyValidation, LieError, NumericalError, NumericalOptions, OperatorFamily,
     ToleranceCheck,
-    family::projection::GramMatrix,
-    numerical::kernels::{finite, gram_spectrum},
+    family::{gram::GramSpectrum, projection::GramMatrix},
+    numerical::kernels::finite,
 };
 
 /// A new family and its retained coordinates in an immutable originating family.
@@ -120,22 +120,33 @@ where
         &self,
         options: &NumericalOptions<E::Real>,
     ) -> Result<OrthonormalityReport<'_, E>, LieError<E::Real>> {
+        self.gram(options)?.orthonormality()
+    }
+
+    pub(crate) fn require_basis(
+        &self,
+        options: &NumericalOptions<E::Real>,
+        normalize: bool,
+        operation: &'static str,
+        index: usize,
+    ) -> Result<ToleranceCheck<E::Real>, LieError<E::Real>> {
         let gram = self.gram(options)?;
-        let mut defect = E::Real::zero();
-        let mut scale = E::Real::zero();
-        for ((i, j), value) in gram.values().indexed_iter() {
-            let diagonal = if i == j {
-                E::Real::one()
-            } else {
-                E::Real::zero()
-            };
-            defect = defect.hypot(value.re - diagonal).hypot(value.im);
-            scale = scale.hypot(diagonal);
+        let check = if normalize {
+            let report = gram.orthonormality()?;
+            report.validation.require_valid()?;
+            report.check
+        } else {
+            gram.validate()?.require_valid()?;
+            gram.orthogonality_check()?
+        };
+        if !check.passed() {
+            return Err(LieError::ConstraintResidual {
+                operation,
+                index,
+                check,
+            });
         }
-        Ok(OrthonormalityReport {
-            validation: gram.validate()?,
-            check: options.residual.check(defect, scale)?,
-        })
+        Ok(check)
     }
 
     fn orthogonal_transform(
@@ -143,14 +154,28 @@ where
         options: &NumericalOptions<E::Real>,
         normalize: bool,
     ) -> Result<FamilyTransform<'_, E>, LieError<E::Real>> {
-        let matrix = self.gram(options)?.orthogonal_transform_matrix(normalize)?;
+        let (matrix, _) = self
+            .gram(options)?
+            .checked_spectrum()?
+            .into_transform(normalize);
         let mut result = self.transform(matrix.view())?;
+        result.family.require_basis(
+            options,
+            normalize,
+            if normalize {
+                "transformed family orthonormality"
+            } else {
+                "transformed family orthogonality"
+            },
+            0,
+        )?;
         result.options = Some(*options);
         Ok(result)
     }
 
     /// Produces an HS-orthogonal family via Gram eigenvectors, retaining `U`.
     /// Requires independent Hermitian inputs. Vectors are not normalized.
+    /// Checks the norm-scaled off-diagonal Gram defect on the output.
     pub fn orthogonalize(
         &self,
         options: &NumericalOptions<E::Real>,
@@ -160,6 +185,7 @@ where
 
     /// Produces an HS-orthonormal family using columns `v_j/sqrt(lambda_j)`.
     /// Requires independent Hermitian inputs; no pseudoinverse or pruning is used.
+    /// The returned family must pass [`Self::orthonormality`] with the same settings.
     pub fn orthonormalize(
         &self,
         options: &NumericalOptions<E::Real>,
@@ -168,24 +194,57 @@ where
     }
 }
 
-impl<E: FamilyExpression> GramMatrix<'_, E>
-where
-    NumericalOptions<E::Real>: Default,
-{
-    pub(crate) fn orthogonal_transform_matrix(
-        &self,
-        normalize: bool,
-    ) -> Result<Array2<E::Real>, LieError<E::Real>> {
-        // Require independent Hermitian inputs, including imaginary Gram checks.
-        self.factorize()?;
-        let (spectrum, _) = gram_spectrum(&self.real_matrix(), self.options())?;
-        let mut matrix = spectrum.vectors;
+impl<R: Float> GramSpectrum<R> {
+    // Return U and the same real Gram matrix for callers needing U^T G.
+    pub(crate) fn into_transform(mut self, normalize: bool) -> (Array2<R>, Array2<R>) {
         if normalize {
-            for (j, mut column) in matrix.columns_mut().into_iter().enumerate() {
-                let divisor = spectrum.values[j].sqrt();
+            for (j, mut column) in self.vectors.columns_mut().into_iter().enumerate() {
+                let divisor = self.independence.eigenvalues[j].sqrt();
                 column.mapv_inplace(|x| x / divisor);
             }
         }
-        Ok(matrix)
+        (self.vectors, self.real)
+    }
+}
+
+impl<'a, E: FamilyExpression> GramMatrix<'a, E>
+where
+    NumericalOptions<E::Real>: Default,
+{
+    fn orthonormality(&self) -> Result<OrthonormalityReport<'a, E>, LieError<E::Real>> {
+        let mut defect = E::Real::zero();
+        let mut scale = E::Real::zero();
+        for ((i, j), value) in self.values.indexed_iter() {
+            let diagonal = if i == j {
+                E::Real::one()
+            } else {
+                E::Real::zero()
+            };
+            defect = defect.hypot(value.re - diagonal).hypot(value.im);
+            scale = scale.hypot(diagonal);
+        }
+        Ok(OrthonormalityReport {
+            validation: self.validate()?,
+            check: self.options.residual.check(defect, scale)?,
+        })
+    }
+
+    // Check angles so a short vector cannot hide a large relative overlap.
+    fn orthogonality_check(&self) -> Result<ToleranceCheck<E::Real>, LieError<E::Real>> {
+        let mut defect = E::Real::zero();
+        let mut scale = E::Real::zero();
+        for ((i, j), value) in self.values.indexed_iter() {
+            if i == j {
+                scale = scale.hypot(E::Real::one());
+                continue;
+            }
+            // Divide by the smaller norm first to avoid rounding the product
+            // of two small norms to zero.
+            let a = self.norms[i];
+            let b = self.norms[j];
+            let overlap = value.re.hypot(value.im) / a.min(b) / a.max(b);
+            defect = defect.hypot(overlap);
+        }
+        Ok(self.options.residual.check(defect, scale)?)
     }
 }

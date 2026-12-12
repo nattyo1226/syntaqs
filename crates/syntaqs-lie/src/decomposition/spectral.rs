@@ -1,5 +1,6 @@
-//! Spectral sampling, validation and reconstruction for decomposition.
+//! Spectral sampling and reconstruction for decomposition.
 
+use super::validation::{restricted_adjoints, validate_candidate};
 use super::*;
 
 pub(super) fn component<'a, E: FamilyExpression>(
@@ -19,40 +20,6 @@ pub(super) fn component<'a, E: FamilyExpression>(
         coordinates,
         options: *options,
     })
-}
-
-fn check_reconstruction<E: FamilyExpression>(
-    component: &LieComponent<'_, E>,
-    index: usize,
-) -> Result<(), LieError<E::Real>>
-where
-    NumericalOptions<E::Real>: Default,
-{
-    let report = component.family.orthonormality(&component.options)?;
-    for (index, check) in report.validation().hermiticity().iter().enumerate() {
-        if !check.passed() {
-            return Err(LieError::NonHermitianElement {
-                index,
-                check: *check,
-            });
-        }
-    }
-    let independence = report.validation().independence();
-    if !independence.is_independent() {
-        return Err(NumericalError::SingularBasis {
-            rank: independence.rank,
-            dimension: independence.dimension,
-        }
-        .into());
-    }
-    if !report.check().passed() {
-        return Err(LieError::ConstraintResidual {
-            operation: "reconstructed component orthonormality",
-            index,
-            check: *report.check(),
-        });
-    }
-    Ok(())
 }
 
 // SplitMix64 supplies a small deterministic sampling stream without introducing
@@ -98,124 +65,10 @@ pub(super) fn groups<R: Float>(eigenvalues: &Array1<R>, threshold: R) -> Vec<Ran
     groups
 }
 
-fn restricted_adjoints<R>(
-    ambient: &[Array2<R>],
-    axes: &Array2<R>,
-) -> Result<Vec<Array2<R>>, NumericalError>
-where
-    R: Float + Scalar<Real = R> + Lapack,
-{
-    let n = axes.nrows();
-    let d = axes.ncols();
-    let mut result = Vec::new();
-    for j in 0..d {
-        let combined = Array2::from_shape_fn((n, n), |(a, b)| {
-            (0..n).fold(R::zero(), |sum, i| sum + axes[(i, j)] * ambient[i][(a, b)])
-        });
-        let matrix = axes.t().dot(&combined).dot(axes);
-        finite(matrix.iter().copied())?;
-        result.push(matrix);
-    }
-    Ok(result)
-}
-
-pub(super) fn validate_candidate<R>(
-    ambient: &[Array2<R>],
-    center: &Array2<R>,
-    ideals: &[Array2<R>],
-    options: &NumericalOptions<R>,
-) -> Result<DecompositionValidation<R>, LieError<R>>
-where
-    R: Float + Scalar<Real = R> + Lapack,
-    NumericalOptions<R>: Default,
-{
-    let n = center.nrows();
-    let mut combined = Array2::zeros((n, n));
-    let mut column = 0;
-    for axes in std::iter::once(center).chain(ideals) {
-        for vector in axes.columns() {
-            combined.column_mut(column).assign(&vector);
-            column += 1;
-        }
-    }
-    let identity = Array2::eye(n);
-    let identity_norm = vector_norm(identity.iter().copied());
-    let orthonormality = options.residual.check(
-        vector_norm((combined.t().dot(&combined) - &identity).iter().copied()),
-        identity_norm,
-    )?;
-    let span = options.residual.check(
-        vector_norm((combined.dot(&combined.t()) - &identity).iter().copied()),
-        identity_norm,
-    )?;
-    let ambient_norm = vector_norm(ambient.iter().flat_map(|a| a.iter().copied()));
-    let center_defect = vector_norm(ambient.iter().flat_map(|a| a.dot(center).into_iter()));
-    let centrality = options.residual.check(
-        center_defect,
-        ambient_norm * vector_norm(center.iter().copied()),
-    )?;
-    let mut ideal_invariance = Vec::new();
-    let mut cross_commutation = Vec::new();
-    let mut abelianity = Vec::new();
-    let mut ideal_centers = Vec::new();
-    let mut simple_commutants = Vec::new();
-    for axes in ideals {
-        let projector = axes.dot(&axes.t());
-        let defect = vector_norm(ambient.iter().flat_map(|a| {
-            let action = a.dot(axes);
-            (&action - projector.dot(&action)).into_iter()
-        }));
-        ideal_invariance.push(
-            options
-                .residual
-                .check(defect, ambient_norm * vector_norm(axes.iter().copied()))?,
-        );
-        let restricted = restricted_adjoints(ambient, axes)?;
-        let restricted_norm = vector_norm(restricted.iter().flat_map(|a| a.iter().copied()));
-        abelianity.push(options.residual.check(restricted_norm, ambient_norm)?);
-        let kernel = adjoint_kernel(&restricted, axes.ncols());
-        let analysis = rank_nullspace(&kernel, options)?;
-        ideal_centers.push(diagnostics(
-            &kernel,
-            &analysis,
-            options,
-            "restricted ideal center",
-        )?);
-        simple_commutants
-            .push(symmetric_commutant(&restricted, axes.ncols(), options)?.diagnostics);
-    }
-    for (i, left) in ideals.iter().enumerate() {
-        for right in &ideals[i + 1..] {
-            let mut defect = R::zero();
-            let mut scale = R::zero();
-            for vector in left.columns() {
-                let action = Array2::from_shape_fn((n, n), |(a, b)| {
-                    (0..n).fold(R::zero(), |sum, k| sum + vector[k] * ambient[k][(a, b)])
-                });
-                defect = defect.hypot(vector_norm(action.dot(right).iter().copied()));
-                scale = scale.hypot(
-                    vector_norm(action.iter().copied()) * vector_norm(right.iter().copied()),
-                );
-            }
-            cross_commutation.push(options.residual.check(defect, scale)?);
-        }
-    }
-    Ok(DecompositionValidation {
-        orthonormality,
-        span,
-        centrality,
-        ideal_invariance,
-        cross_commutation,
-        abelianity,
-        ideal_centers,
-        simple_commutants,
-    })
-}
-
 pub(super) fn decompose_with_sampler<'a, E, F>(
     adjoint: &AdjointRepresentation<'a, E>,
     settings: &DecompositionOptions,
-    mut sample: F,
+    sample: F,
 ) -> Result<LieDecomposition<'a, E>, LieError<E::Real>>
 where
     E: FamilyExpression,
@@ -225,14 +78,25 @@ where
     settings.validate()?;
     let options = adjoint.options();
     options.validate()?;
-    let split = adjoint.center()?;
+    let split = adjoint.center_analysis()?;
     let ambient = &split.orthonormal.adjoints;
     let semisimple = &split.complement_axes;
     let dimension = semisimple.ncols();
     let mut attempts = Vec::new();
-    let mut accepted = None;
+    // Neither the center nor its reconstruction changes with the sample.
+    let center = if split.center_axes.ncols() == 0 {
+        None
+    } else {
+        let part = component(adjoint.family(), split.center_coordinates, options)?;
+        part.family
+            .require_basis(options, true, "reconstructed center orthonormality", 0)?;
+        Some(part)
+    };
     let mut commutant_diagnostics = None;
-    if dimension == 0 {
+    let ValidatedCandidate {
+        ideals: simple_ideals,
+        validation,
+    } = if dimension == 0 {
         let validation = validate_candidate(ambient, &split.center_axes, &[], options)?;
         for (operation, check) in [
             (
@@ -250,103 +114,31 @@ where
                 });
             }
         }
-        accepted = Some((Vec::new(), validation));
+        ValidatedCandidate {
+            ideals: Vec::new(),
+            validation,
+        }
     } else {
         let restricted = restricted_adjoints(ambient, semisimple)?;
         let commutant = symmetric_commutant(&restricted, dimension, options)?;
-        let expected = commutant.matrices.len();
-        let relative_gap = options.eigenvalue_cutoff(dimension)?;
         commutant_diagnostics = Some(commutant.diagnostics);
-        for _ in 0..settings.max_attempts {
-            let spectrum = symmetric_eigen(&sample(dimension, &commutant.matrices), options)?;
-            let largest = spectrum
-                .values
-                .iter()
-                .copied()
-                .fold(E::Real::zero(), |m, x| m.max(Float::abs(x)));
-            let gap_threshold = relative_gap * largest;
-            finite([gap_threshold])?;
-            let groups = groups(&spectrum.values, gap_threshold);
-            let mut attempt = DecompositionAttempt {
-                eigenvalues: spectrum.values,
-                relative_gap,
-                gap_threshold,
-                groups,
-                validation: None,
-                failure: None,
-            };
-            if attempt.groups.len() != expected {
-                attempt.failure = Some(DecompositionFailure::ComponentCount {
-                    expected,
-                    found: attempt.groups.len(),
-                });
-                attempts.push(attempt);
-                continue;
-            }
-            let axes: Vec<_> = attempt
-                .groups
-                .iter()
-                .map(|group| {
-                    semisimple.dot(
-                        &spectrum
-                            .vectors
-                            .slice_axis(Axis(1), Slice::from(group.clone())),
-                    )
-                })
-                .collect();
-            let validation = match validate_candidate(ambient, &split.center_axes, &axes, options) {
-                Ok(validation) => validation,
-                Err(LieError::ConstraintResidual {
-                    operation,
-                    index,
-                    check,
-                }) => {
-                    attempt.failure = Some(DecompositionFailure::ConstraintResidual {
-                        operation,
-                        index,
-                        check,
-                    });
-                    attempts.push(attempt);
-                    continue;
-                }
-                Err(error) => return Err(error),
-            };
-            let passed = validation.passed();
-            attempt.validation = Some(validation.clone());
-            if !passed {
-                attempt.failure = Some(DecompositionFailure::Validation);
-            }
-            attempts.push(attempt);
-            if passed {
-                accepted = Some((axes, validation));
-                break;
-            }
-        }
-    }
-    let Some((axes, validation)) = accepted else {
-        return Err(LieError::DecompositionExhausted {
-            seed: settings.seed,
-            attempts,
-        });
-    };
-    let center = if split.center_axes.ncols() == 0 {
-        None
-    } else {
-        Some(component(
-            adjoint.family(),
-            split.center_coordinates().clone(),
+        let search = IdealSearch {
+            ambient,
+            center: &split.center_axes,
+            semisimple,
+            basis: &commutant.matrices,
             options,
-        )?)
+        };
+        search.run(settings, &mut attempts, sample, |axes| {
+            component(
+                adjoint.family(),
+                split.orthonormal.forward.dot(axes),
+                options,
+            )
+        })?
     };
-    let simple_ideals = axes
-        .iter()
-        .map(|q| component(adjoint.family(), split.orthonormal.forward.dot(q), options))
-        .collect::<Result<Vec<_>, _>>()?;
-    for (index, component) in center.iter().chain(&simple_ideals).enumerate() {
-        check_reconstruction(component, index)?;
-    }
     let diagnostics = DecompositionDiagnostics {
-        center: split.diagnostics().clone(),
+        center: split.diagnostics,
         semisimple_commutant: commutant_diagnostics,
         attempts,
         validation,
@@ -360,3 +152,155 @@ where
         decomposition_options: *settings,
     })
 }
+
+struct ValidatedCandidate<'a, E: FamilyExpression> {
+    ideals: Vec<LieComponent<'a, E>>,
+    validation: DecompositionValidation<E::Real>,
+}
+
+enum AttemptOutcome<'a, E: FamilyExpression> {
+    Accepted(ValidatedCandidate<'a, E>),
+    Rejected(DecompositionFailure<E::Real>),
+}
+
+struct IdealSearch<'a, R> {
+    ambient: &'a [Array2<R>],
+    center: &'a Array2<R>,
+    semisimple: &'a Array2<R>,
+    basis: &'a [Array2<R>],
+    options: &'a NumericalOptions<R>,
+}
+
+impl<R: Float + Scalar<Real = R> + Lapack> IdealSearch<'_, R>
+where
+    NumericalOptions<R>: Default,
+{
+    fn run<'a, E: FamilyExpression<Real = R>>(
+        &self,
+        settings: &DecompositionOptions,
+        attempts: &mut Vec<DecompositionAttempt<R>>,
+        mut sample: impl FnMut(usize, &[Array2<R>]) -> Array2<R>,
+        mut reconstruct: impl FnMut(&Array2<R>) -> Result<LieComponent<'a, E>, LieError<R>>,
+    ) -> Result<ValidatedCandidate<'a, E>, LieError<R>> {
+        let dimension = self.semisimple.ncols();
+        let relative_gap = self.options.eigenvalue_cutoff(dimension)?;
+        for _ in 0..settings.max_attempts {
+            let spectrum = symmetric_eigen(&sample(dimension, self.basis), self.options)?;
+            let largest = spectrum
+                .values
+                .iter()
+                .copied()
+                .fold(R::zero(), |m, x| m.max(Float::abs(x)));
+            let gap_threshold = relative_gap * largest;
+            finite([gap_threshold])?;
+            let mut attempt = DecompositionAttempt {
+                groups: groups(&spectrum.values, gap_threshold),
+                eigenvalues: spectrum.values,
+                relative_gap,
+                gap_threshold,
+                validation: None,
+                failure: None,
+            };
+            match self.try_candidate(&spectrum.vectors, &mut attempt, &mut reconstruct)? {
+                AttemptOutcome::Accepted(result) => {
+                    attempts.push(attempt);
+                    return Ok(result);
+                }
+                AttemptOutcome::Rejected(reason) => {
+                    attempt.failure = Some(reason);
+                    attempts.push(attempt);
+                }
+            }
+        }
+        Err(LieError::DecompositionExhausted {
+            seed: settings.seed,
+            attempts: std::mem::take(attempts),
+        })
+    }
+
+    fn try_candidate<'a, E: FamilyExpression<Real = R>>(
+        &self,
+        vectors: &Array2<R>,
+        attempt: &mut DecompositionAttempt<R>,
+        reconstruct: &mut impl FnMut(&Array2<R>) -> Result<LieComponent<'a, E>, LieError<R>>,
+    ) -> Result<AttemptOutcome<'a, E>, LieError<R>> {
+        use AttemptOutcome::{Accepted, Rejected};
+        use DecompositionFailure as Failure;
+        if attempt.groups.len() != self.basis.len() {
+            return Ok(Rejected(Failure::ComponentCount {
+                expected: self.basis.len(),
+                found: attempt.groups.len(),
+            }));
+        }
+        let axes: Vec<_> = attempt
+            .groups
+            .iter()
+            .map(|group| {
+                self.semisimple
+                    .dot(&vectors.slice_axis(Axis(1), Slice::from(group.clone())))
+            })
+            .collect();
+        let validation = match validate_candidate(self.ambient, self.center, &axes, self.options) {
+            Ok(report) => report,
+            Err(LieError::ConstraintResidual {
+                operation,
+                index,
+                check,
+            }) => {
+                return Ok(Rejected(Failure::ConstraintResidual {
+                    operation,
+                    index,
+                    check,
+                }));
+            }
+            Err(error) => return Err(error),
+        };
+        let validation = attempt.validation.insert(validation);
+        if !validation.passed() {
+            return Ok(Rejected(Failure::Validation));
+        }
+        let mut ideals = Vec::with_capacity(axes.len());
+        for (index, q) in axes.iter().enumerate() {
+            let ideal = reconstruct(q)?;
+            // Only candidate-dependent failures of finite reconstructed data
+            // can benefit from a different sampled basis.
+            match ideal.family.require_basis(
+                self.options,
+                true,
+                "reconstructed component orthonormality",
+                index,
+            ) {
+                Ok(_) => ideals.push(ideal),
+                Err(LieError::ConstraintResidual {
+                    operation,
+                    index,
+                    check,
+                }) => {
+                    return Ok(Rejected(Failure::ConstraintResidual {
+                        operation,
+                        index,
+                        check,
+                    }));
+                }
+                Err(LieError::NonHermitianElement { check, .. }) => {
+                    return Ok(Rejected(Failure::ConstraintResidual {
+                        operation: "reconstructed component Hermiticity",
+                        index,
+                        check,
+                    }));
+                }
+                Err(LieError::Numerical(NumericalError::SingularBasis { .. })) => {
+                    return Ok(Rejected(Failure::Validation));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(Accepted(ValidatedCandidate {
+            ideals,
+            validation: validation.clone(),
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests;

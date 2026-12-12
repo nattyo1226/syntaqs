@@ -15,6 +15,7 @@ covers eleven responsibility, API and maintenance concerns. The
 PERF-01 and PERF-03 are implemented. Both [PERF-02 variants](perf-02/comparison.md)
 have been measured and variant B was adopted. [NUM-01](num-01/README.md)
 now passes the original regression cases with scaled composite contractions.
+[Phase 1](phase-1/README.md) covers ARCH-02, BUG-01 and BUG-02.
 
 ## Priorities
 

@@ -72,7 +72,7 @@ The total is `2^(N+1) − 4` primitive products for N ≥ 2.
 [Operator::validate](../../../crates/syntaqs-core/src/expression/composite.rs#L564-L583)
 previously pushed every child reference. Two references to the same immutable node
 scheduled its entire subtree twice. [Binding](../../../crates/syntaqs-core/src/expression/composite.rs#L540-L548),
-[trace and HS](../../../crates/syntaqs-core/src/evaluate/trace.rs#L131-L159)
+[trace and HS](../../../crates/syntaqs-core/src/evaluate/trace.rs#L94-L157)
 and [basis queries](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L294-L318)
 could all incur the cost before doing arithmetic.
 
@@ -127,7 +127,7 @@ Each level adds one stored node and no leaves. Walking both branches visits
 
 ## [P2] PERF-05 Avoid a quadratic coefficient search for the final state sum
 
-[Terms::finish_sum](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L519-L536)
+[Terms::finish_sum](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L515-L532)
 assigns an ID to each non-unit weight, even for a final sum that will only
 be returned. [coefficient_id](../../../crates/syntaqs-core/src/evaluate/state_terms.rs#L281-L289)
 scans all previous values. With K distinct weights it performs K(K−1)/2
@@ -181,7 +181,7 @@ result was one in all cases.
 
 ## [P2] PERF-07 Prepare family operands once for a Gram matrix
 
-[Gram construction](../../../crates/syntaqs-lie/src/family/projection.rs#L145-L170)
+[Gram construction](../../../crates/syntaqs-lie/src/family/gram.rs#L62-L87)
 calls `hs_in` for all n² ordered pairs. Each [local call](../../../crates/syntaqs-lie/src/expression.rs#L49-L64)
 collects both operands. The [placed path](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L232-L243)
 reuses a shared root within one pair. Neither shares evaluation across
@@ -204,8 +204,8 @@ re-evaluate each source in every row and column.
 
 ## [P2] PERF-08 Detect a zero adjoint representation before allocating constraints
 
-[Full commutant construction](../../../crates/syntaqs-lie/src/invariant.rs#L279-L296)
-always builds the [dense constraint matrix](../../../crates/syntaqs-lie/src/invariant.rs#L202-L218)
+[Full commutant construction](../../../crates/syntaqs-lie/src/invariant.rs#L327-L345)
+always builds the [dense constraint matrix](../../../crates/syntaqs-lie/src/invariant.rs#L208-L224)
 with n³ rows and n² columns. [Rank analysis](../../../crates/syntaqs-lie/src/numerical/kernels.rs#L142-L155)
 recognizes exact zero only after the matrix exists. Even an abelian algebra
 with every adjoint entry exactly zero requires n⁵ scalars in this path. The required n²

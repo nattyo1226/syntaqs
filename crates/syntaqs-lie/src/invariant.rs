@@ -74,14 +74,20 @@ pub struct CenterSplit<'a, E: FamilyExpression> {
     family: &'a OperatorFamily<E>,
     center: Option<OperatorFamily<E>>,
     complement: Option<OperatorFamily<E>>,
-    center_coordinates: Array2<E::Real>,
-    complement_coordinates: Array2<E::Real>,
-    pub(crate) orthonormal: OrthonormalCoordinates<E::Real>,
-    pub(crate) center_axes: Array2<E::Real>,
-    pub(crate) complement_axes: Array2<E::Real>,
-    diagnostics: ConstraintDiagnostics<E::Real>,
-    centrality: Vec<ToleranceCheck<E::Real>>,
+    analysis: CenterAnalysis<E::Real>,
     options: NumericalOptions<E::Real>,
+}
+
+// Decomposition uses the coordinate split directly. It reconstructs only
+// the compact expressions that it will return.
+pub(crate) struct CenterAnalysis<R> {
+    pub(crate) center_coordinates: Array2<R>,
+    complement_coordinates: Array2<R>,
+    pub(crate) orthonormal: OrthonormalCoordinates<R>,
+    pub(crate) center_axes: Array2<R>,
+    pub(crate) complement_axes: Array2<R>,
+    pub(crate) diagnostics: ConstraintDiagnostics<R>,
+    centrality: Vec<ToleranceCheck<R>>,
 }
 
 impl<'a, E: FamilyExpression> CenterSplit<'a, E> {
@@ -99,27 +105,27 @@ impl<'a, E: FamilyExpression> CenterSplit<'a, E> {
     }
     /// HS-orthonormal center columns in original family coordinates, shape `(n,z)`.
     pub fn center_coordinates(&self) -> &Array2<E::Real> {
-        &self.center_coordinates
+        &self.analysis.center_coordinates
     }
     /// HS-orthonormal complementary columns in original coordinates, shape `(n,n-z)`.
     pub fn complement_coordinates(&self) -> &Array2<E::Real> {
-        &self.complement_coordinates
+        &self.analysis.complement_coordinates
     }
     /// `U` taking internal orthonormal coordinates to original coordinates.
     pub fn orthonormal_transform(&self) -> &Array2<E::Real> {
-        &self.orthonormal.forward
+        &self.analysis.orthonormal.forward
     }
     /// `U^-1=U^T G`, taking original coordinates to internal orthonormal coordinates.
     pub fn inverse_orthonormal_transform(&self) -> &Array2<E::Real> {
-        &self.orthonormal.inverse
+        &self.analysis.orthonormal.inverse
     }
     /// Common-kernel SVD diagnostics in the internal orthonormal family.
     pub fn diagnostics(&self) -> &ConstraintDiagnostics<E::Real> {
-        &self.diagnostics
+        &self.analysis.diagnostics
     }
     /// Common-kernel checks of center columns against the original adjoint matrices.
     pub fn centrality(&self) -> &[ToleranceCheck<E::Real>] {
-        &self.centrality
+        &self.analysis.centrality
     }
     /// Settings retained from the source adjoint representation.
     pub fn options(&self) -> &NumericalOptions<E::Real> {
@@ -231,9 +237,10 @@ where
 {
     let family = adjoint.family();
     let gram = family.gram(adjoint.options())?;
-    let forward = gram.orthogonal_transform_matrix(true)?;
+    let spectrum = gram.checked_spectrum()?;
+    let (forward, real) = spectrum.into_transform(true);
     finite(forward.iter().copied())?;
-    let inverse = forward.t().dot(&gram.real_matrix());
+    let inverse = forward.t().dot(&real);
     let n = family.len();
     let mut adjoints = Vec::new();
     for j in 0..n {
@@ -252,6 +259,47 @@ where
         inverse,
         adjoints,
     })
+}
+
+fn check_split<E: FamilyExpression>(
+    center: Option<&OperatorFamily<E>>,
+    complement: Option<&OperatorFamily<E>>,
+    options: &NumericalOptions<E::Real>,
+) -> Result<(), LieError<E::Real>>
+where
+    NumericalOptions<E::Real>: Default,
+{
+    let mut defect = E::Real::zero();
+    let mut scale = E::Real::zero();
+    for (index, part) in [center, complement].into_iter().enumerate() {
+        if let Some(family) = part {
+            let check =
+                family.require_basis(options, true, "center split orthonormality", index)?;
+            defect = defect.hypot(check.measured);
+            scale = scale.hypot(check.scale);
+        }
+    }
+    // Complete the joint Gram defect without reevaluating either diagonal block.
+    if let (Some(z), Some(s)) = (center, complement) {
+        for (left, right) in [(z, s), (s, z)] {
+            for a in left.iter() {
+                for b in right.iter() {
+                    let value = a.hs_in(b, left.context())?;
+                    finite([value.re, value.im])?;
+                    defect = defect.hypot(value.re).hypot(value.im);
+                }
+            }
+        }
+        let check = options.residual.check(defect, scale)?;
+        if !check.passed() {
+            return Err(LieError::ConstraintResidual {
+                operation: "joint center and complement orthonormality",
+                index: 0,
+                check,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn reconstruct_component<E: FamilyExpression>(
@@ -300,6 +348,20 @@ where
     /// The common-kernel SVD runs in internal HS-orthonormal coordinates and
     /// retains its complementary right singular vectors for the direct sum.
     pub fn center(&self) -> Result<CenterSplit<'a, E>, LieError<E::Real>> {
+        let analysis = self.center_analysis()?;
+        let center = reconstruct_component(self.family(), &analysis.center_coordinates)?;
+        let complement = reconstruct_component(self.family(), &analysis.complement_coordinates)?;
+        check_split(center.as_ref(), complement.as_ref(), self.options())?;
+        Ok(CenterSplit {
+            family: self.family(),
+            center,
+            complement,
+            analysis,
+            options: *self.options(),
+        })
+    }
+
+    pub(crate) fn center_analysis(&self) -> Result<CenterAnalysis<E::Real>, LieError<E::Real>> {
         let n = self.family().len();
         let orthonormal = orthonormal_coordinates(self)?;
         let constraints = adjoint_kernel(&orthonormal.adjoints, n);
@@ -324,12 +386,7 @@ where
             self.options(),
             "original adjoint center",
         )?;
-        let center = reconstruct_component(self.family(), &center_coordinates)?;
-        let complement = reconstruct_component(self.family(), &complement_coordinates)?;
-        Ok(CenterSplit {
-            family: self.family(),
-            center,
-            complement,
+        Ok(CenterAnalysis {
             center_coordinates,
             complement_coordinates,
             orthonormal,
@@ -337,7 +394,6 @@ where
             complement_axes: analysis.complement,
             diagnostics,
             centrality,
-            options: *self.options(),
         })
     }
 }
