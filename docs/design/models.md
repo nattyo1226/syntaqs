@@ -1,6 +1,6 @@
 # Model construction on chains
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Scope and responsibilities
 
@@ -27,13 +27,13 @@ Duplicate indices are `ModelError::Space(SpaceError::DuplicateIndex)`.
 Placement and binding errors use `ModelError::Expression`. The original errors
 remain available as sources. Indices require `Ord`.
 
-XYZ constructs `−(1/4)Σ_(i,j) Σ_(a∈Li,b∈Lj) (Jx Sx_a Sx_b + Jy Sy_a Sy_b + Jz Sz_a Sz_b)`, using NearestNeighbors and all leaves_cartesian pairs between sites. Li is the leaf set of site i. There are no within-site terms. Heisenberg sets all couplings to J; positive J is ferromagnetic. No positional zip is implicitly chosen.
+XYZ constructs `−Σ_(i,j) Σ_(a∈Li,b∈Lj) (Jx Sx_a Sx_b + Jy Sy_a Sy_b + Jz Sz_a Sz_b)`, using NearestNeighbors and all leaves_cartesian pairs between sites. Li is the leaf set of site i. There are no within-site terms. Heisenberg sets all couplings to J; positive J is ferromagnetic. No positional zip is implicitly chosen.
 
 XYZ/Heisenberg bind to the tensor of input site handles in sequence order, sharing local grouping and retaining sites absent from interactions. They do not preserve an independently existing ambient root, upper grouping, or different factor order.
 
 Zero sites return a zero Hamiltonian bound to the unit space. All-empty sites behave similarly, retaining empty-site grouping in the Hamiltonian's space.
 
-Bounds belong to each function: xyz requires `C: Clone + From<R> + Neg<Output=C> + One + Add<Output=C> + Div<Output=C>`, and heisenberg additionally `R: Clone`. Model-specific methods are not added to QuantumSystem.
+Bounds belong to each function: xyz requires `C: Clone + From<R> + Neg<Output=C>`, and heisenberg additionally `R: Clone`. Model-specific methods are not added to QuantumSystem.
 
 ## 3. Fermionic Hubbard models
 
@@ -110,26 +110,26 @@ See [fermion rules](local-structure.md#8-fermion-local-algebra) for operators, M
 
 ### 4.1. Hamiltonian conventions
 
-With hbar=1, first consider one spin per site. Count each nearest-neighbor edge once. Since `S=√(3/2) J_physical`, factors 2/3 and 4/9 preserve physical coupling meanings:
+With hbar=1, first consider one spin per site. Count each nearest-neighbor edge once. Each `S` is a physical spin operator.
 
 ```math
-H_{\mathrm{XYZ}}=-\frac23\sum_{\langle ij\rangle}
+H_{\mathrm{XYZ}}=-\sum_{\langle ij\rangle}
 \left(J_xS_i^xS_j^x+J_yS_i^yS_j^y+J_zS_i^zS_j^z\right),
 ```
 
 ```math
-H_{\mathrm{Heisenberg}}=-\frac{2J}{3}\sum_{\langle ij\rangle}\mathbf S_i\cdot\mathbf S_j,
+H_{\mathrm{Heisenberg}}=-J\sum_{\langle ij\rangle}\mathbf S_i\cdot\mathbf S_j,
 ```
 
 ```math
 H_{\mathrm{BLBQ}}=-\sum_{\langle ij\rangle}
-\left[\frac{2J}{3}\,\mathbf S_i\cdot\mathbf S_j
-+\frac{4K}{9}\,(\mathbf S_i\cdot\mathbf S_j)^2\right].
+\left[J\,\mathbf S_i\cdot\mathbf S_j
++K\,(\mathbf S_i\cdot\mathbf S_j)^2\right].
 ```
 
 Signs follow SpinHalf: positive bilinear J is ferromagnetic and negative J antiferromagnetic. heisenberg(j) equals xyz(j,j,j); blbq(j,0) equals heisenberg(j). There is no single-ion anisotropy, magnetic field, or additional constant shift; retain the stated energy origin.
 
-BLBQ accepts independent bilinear J and biquadratic K. The angular convention `H=sum[cos(theta) A_ij+sin(theta) A_ij²]` with `A_ij=J_physical,i·J_physical,j=(2/3)S_i·S_j` corresponds to `blbq(-cos(theta),-sin(theta))`. There is no angle-specific entry point. Callers supply real-valued couplings for Hermitian Hamiltonians, without a type-level or runtime reality check.
+BLBQ accepts independent bilinear J and biquadratic K. The angular convention `H=sum[cos(theta) A_ij+sin(theta) A_ij²]` with `A_ij=S_i·S_j` corresponds to `blbq(-cos(theta),-sin(theta))`. There is no angle-specific entry point. Callers supply real-valued couplings for Hermitian Hamiltonians, without a type-level or runtime reality check.
 
 ### 4.2. Public construction and spaces
 
@@ -151,15 +151,21 @@ Errors are Mapping(MappingError), Space(SpaceError), and Expression(ExpressionEr
 
 ### 4.3. Delayed construction and coefficient capabilities
 
-XYZ composes placed Cartesian products/sums; Heisenberg is its isotropic case. BLBQ builds `A_ab=Sx_a Sx_b+Sy_a Sy_b+Sz_a Sz_b` once per pair and shares it in `(&A_ab * &A_ab)`. Apply J/K with 2/3 and 4/9 afterward, without squaring J's magnitude or sign.
+XYZ composes placed Cartesian products/sums; Heisenberg is its isotropic case. BLBQ builds `A_ab=Sx_a Sx_b+Sy_a Sy_b+Sz_a Sz_b` once per pair and shares it in `(&A_ab * &A_ab)`. The coefficients of `A_ab` and `A_ab²` are `−J` and `−K`.
+
+For Cartesian coordinates, let `Y_ab` sum `Q_a Q_b` over the five
+[Cartesian quadrupoles](local-structure.md#92-bases-and-expansion).
+Then `A_ab² = 4I/3 − A_ab/2 + Y_ab/2`, so the pair contributes
+`−4K I/3 + (K/2 − J) A_ab − K Y_ab/2`. The identity term comes from
+expanding the square and must be retained to reproduce the model energies.
 
 | Function | Construction bounds |
 | --- | --- |
-| `xyz<I: Ord,R>` | `C: Clone + From<R> + Neg<Output=C> + One + Add<Output=C> + Div<Output=C>` |
-| `heisenberg<I: Ord,R: Clone>` | `C: Clone + From<R> + Neg<Output=C> + One + Add<Output=C> + Div<Output=C>` |
-| `blbq<I: Ord,R>` | `C: Clone + From<R> + Neg<Output=C> + One + Add<Output=C> + Div<Output=C>` |
+| `xyz<I: Ord,R>` | `C: Clone + From<R> + Neg<Output=C>` |
+| `heisenberg<I: Ord,R: Clone>` | `C: Clone + From<R> + Neg<Output=C>` |
+| `blbq<I: Ord,R>` | `C: Clone + From<R> + Neg<Output=C>` |
 
-Construction performs rational rescaling in C without local evaluation, expansion, matrices, backends, Float, Zero, or conjugation. Evaluation/trace/export retain their own core/primitive bounds. QuantumSystem gets no model-specific methods.
+Construction converts, negates, and clones coefficients without evaluating local products. Evaluation/trace/export retain their own core/primitive bounds. QuantumSystem gets no model-specific methods.
 
 ### 4.4. Verification and tests
 
@@ -168,12 +174,12 @@ Construction performs rational rescaling in C without local evaluation, expansio
 - Compare every entry, Hermiticity, and trace for both precisions, zero to three sites, and both boundaries; cover anisotropy, positive/negative J/K, zero couplings, pure biquadratic terms, and isotropic/bilinear limits.
 - For total spin 0/1/2, verify physical bilinear eigenvalues −2/−1/1 and BLBQ energies `2J-4K`, `J-K`, and `-J-K` using independent states and action residuals.
 - Cover all pairs and pairwise squares at multi-leaf sites, empty/zero/one sites, unique two-site periodic edges, nonconsecutive index order, shared grouping, and spectators.
-- Reject count mismatches and duplicates even without edges/nonzero couplings; check error sources and construction with minimal rational capabilities, non-Clone couplings, and non-Clone indices.
+- Reject count mismatches and duplicates even without edges/nonzero couplings; check error sources and construction with minimal coefficient capabilities, non-Clone couplings for XYZ and BLBQ, and non-Clone indices.
 
 ## 5. SpinHalf verification and end-to-end examples
 
 Cover all cross-site leaf pairs, per-site orientation, empty-site parity and gaps, empty/zero sites, duplicates/count mismatches, non-Clone indices, deep grouping, and minimal coefficients. Tests live in [systems.rs](../../crates/syntaqs-spin-half/tests/systems.rs) and [chain.rs](../../examples/tests/chain.rs).
 
-For real g, Heisenberg is `H=-(g/4)Σ S_i·S_j`; an open Neel chain of length L≥1 has expectation `g(L−1)/4`, and zero sites give zero. Compare independent Pauli matrices, algebraic evaluation, and dense/sparse output at both precisions.
+For real g, Heisenberg is `H=-g Σ S_i·S_j`; an open Neel chain of length L≥1 has expectation `g(L−1)/4`, and zero sites give zero. Compare independent half-Pauli matrices, algebraic evaluation, and dense/sparse output at both precisions.
 
 See [heisenberg.rs](../../examples/src/bin/heisenberg.rs), [hubbard.rs](../../examples/src/bin/hubbard.rs), and [spin_one.rs](../../examples/src/bin/spin_one.rs). The spin-one state `|+,−>` has expectation 1 for isotropic XYZ/Heisenberg at J=1 and 0.5 for BLBQ at J=1, K=0.25.

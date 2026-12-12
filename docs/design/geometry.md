@@ -1,6 +1,6 @@
 # Geometry, site relations, and borrowing connections
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Scope and responsibilities
 
@@ -107,7 +107,7 @@ of fallible operands. Relations need no per-arity constructor
 or geometry-specific evaluator, and enumeration/mapping require no evaluation
 capabilities.
 
-[pauli_strings.rs](../../examples/src/bin/pauli_strings.rs) demonstrates all supports up to K sites with one spin per site: ordinary iterators select each size-r support for `r=0..=min(K,N)` and assign `3^r` X/Y/Z combinations. The total is `Σ(r=0..min(K,N)) binomial(N,r) × 3^r`, giving 37 terms including identity on three sites up to two-site support. Empty support is one ambient identity, unlike Consecutive<0>. Sx/Sy/Sz are directly Pauli matrices, requiring no extra scale before binding. Construction needs only `I: Ord`, `Group: AsRef<[usize]>`, and iteration over the group collection.
+[pauli_strings.rs](../../examples/src/bin/pauli_strings.rs) demonstrates all supports up to K sites with one spin per site: ordinary iterators select each size-r support for `r=0..=min(K,N)` and assign `3^r` X/Y/Z combinations. The total is `Σ(r=0..min(K,N)) binomial(N,r) × 3^r`, giving 37 terms including identity on three sites up to two-site support. Empty support is one ambient identity, unlike Consecutive<0>. Each occupied factor uses `2 Sx`, `2 Sy`, or `2 Sz`. The identity keeps coefficient 1. Construction needs `C: From<f64>` for the scale, `I: Ord`, `Group: AsRef<[usize]>`, and iteration over the group collection.
 
 K counts sites, not acting leaves. A site containing m spins has `4^m−1` nonidentity Pauli strings. Exhaustive multi-leaf assignments use caller iterators/custom combiners rather than additional standard geometry APIs; this is not included in the current example.
 

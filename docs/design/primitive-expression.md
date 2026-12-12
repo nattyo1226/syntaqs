@@ -1,6 +1,6 @@
 # Local expressions and algebraic evaluation
 
-Updated: 2026-11-17
+Updated: 2026-12-12
 
 ## 1. Scope and responsibilities
 
@@ -168,7 +168,7 @@ This needs no state type, Dimension, integer total dimension, or integer-to-C co
 
 ## 5. Linear dependence and basis connections
 
-Dependent primitives permit multiple expressions for one object, such as Sp and `(Sx+iSy)/2`. Capabilities preserve those linear relations and give mathematically equal results for equivalent inputs; identical coefficient lists/tree structures are not required.
+Dependent primitives permit multiple expressions for one object, such as Sp and `Sx+iSy`. Capabilities preserve those linear relations and give mathematically equal results for equivalent inputs; identical coefficient lists/tree structures are not required.
 
 State evaluation uses primitive `PartialEq` to collect matching natural terms;
 composite states also require coefficient `PartialEq`. These requirements do
