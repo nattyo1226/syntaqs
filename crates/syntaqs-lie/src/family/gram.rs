@@ -66,9 +66,10 @@ where
         options.validate()?;
         let n = self.len();
         let mut values = Array2::zeros((n, n));
-        for i in 0..n {
-            for j in 0..n {
-                let value = self.operators[i].hs_in(&self.operators[j], &self.context)?;
+        // Evaluate both triangles independently so asymmetry remains observable.
+        let mut overlaps = E::prepare_hs_against(&self.operators, &self.context)?;
+        for (j, target) in self.operators.iter().enumerate() {
+            for (i, value) in overlaps(target)?.into_iter().enumerate() {
                 finite([value.re, value.im])?;
                 values[(i, j)] = value;
             }

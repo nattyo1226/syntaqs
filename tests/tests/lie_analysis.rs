@@ -309,10 +309,12 @@ macro_rules! precision_tests {
                     (HilbertSpace::tensor_all(sites.clone()).unwrap(), false),
                     (HilbertSpace::tensor_all_g(sites.clone()).unwrap(), true),
                 ] {
-                    let actual = left
-                        .try_collect_commutator_in(&right, &space)
-                        .unwrap()
-                        .expect("overlapping sparse blocks");
+                    assert!(
+                        left.try_collect_commutator_in(&right, &space)
+                            .unwrap()
+                            .is_some()
+                    );
+                    let actual = left.commutator_in(&right, &space).unwrap();
                     let expected = left
                         .commutator(&right)
                         .unwrap()
@@ -354,9 +356,28 @@ macro_rules! precision_tests {
                             .is_none()
                     );
                 }
+                let a = at(F::Mx, 0);
+                let b = at(F::My, 0);
+                assert!(a.try_collect_commutator_in(&b, &space).unwrap().is_none());
+                let rebound = a
+                    .bind(&sites[0])
+                    .unwrap()
+                    .commutator_in(&b, &space)
+                    .unwrap();
+                assert!(rebound.space().unwrap().is_compatible_with(&space));
+                for (x, y) in [(&a, &b), (&b, &a)] {
+                    let actual = x.commutator_in(y, &space).unwrap();
+                    assert!(actual.space().unwrap().is_compatible_with(&space));
+                    let expected = x.commutator(y).unwrap();
+                    let delta = (&actual - &expected).unwrap();
+                    assert_eq!(
+                        delta.hs_inner_product_in(&delta, &space).unwrap(),
+                        C::new(0., 0.)
+                    );
+                }
                 let missing = Op::primitive(F::Mz).at(&HilbertSpace::factor(3)).unwrap();
                 assert!(matches!(
-                    left.try_collect_commutator_in(&missing, &space),
+                    left.commutator_in(&missing, &space),
                     Err(syntaqs_core::expression::error::ExpressionError::MissingIndex)
                 ));
             }

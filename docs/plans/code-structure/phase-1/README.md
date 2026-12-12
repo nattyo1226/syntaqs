@@ -14,7 +14,7 @@ The [Lie contract](../../../design/lie.md) defines the checks and retry policy.
   spectrum and one LU. Output validation adds HS evaluations, so these
   counts alone do not imply an end-to-end speedup.
 - [x] BUG-01 — verify the final orthogonal or orthonormal family, including
-  component basis changes. [Center extraction](../../../../crates/syntaqs-lie/src/invariant.rs#L264-L303)
+  component basis changes. [Center extraction](../../../../crates/syntaqs-lie/src/invariant.rs#L302-L341)
   checks each nonempty family and the joint defect with both cross blocks.
 - [x] BUG-02 — validate the fixed center before sampling. Accept the actual
   reconstructed ideals only after their checks pass. [Controlled tests](../../../../crates/syntaqs-lie/src/decomposition/spectral/tests.rs)

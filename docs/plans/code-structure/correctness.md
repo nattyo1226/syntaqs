@@ -54,8 +54,8 @@ The [HS contract](../../design/primitive-expression.md#41-dimension-normalized-h
 
 **Resolved in [Phase 1](phase-1/README.md).** At the reviewed revision
 only decomposition checked the reconstructed orthonormal family. The
-[transform](../../../crates/syntaqs-lie/src/family/transform.rs#L124-L171)
-and [center split](../../../crates/syntaqs-lie/src/invariant.rs#L264-L303)
+[transform](../../../crates/syntaqs-lie/src/family/transform.rs#L137-L184)
+and [center split](../../../crates/syntaqs-lie/src/invariant.rs#L302-L341)
 now validate their outputs too.
 
 For local spin-half with `Complex<f64>` and default settings, use `Z = 2 Sz`

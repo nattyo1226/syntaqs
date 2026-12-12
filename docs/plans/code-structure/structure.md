@@ -7,24 +7,25 @@ public module paths are constraints on the proposals.
 
 ## [P2] ARCH-01 Select family members without rebuilding unrelated terms
 
-[OperatorFamily::select](../../../crates/syntaqs-lie/src/family/transform.rs#L99-L111)
-builds a dense selection matrix and routes it through
+**Resolved in [Phase 2](phase-2/README.md).** At the reviewed revision,
+[OperatorFamily::select](../../../crates/syntaqs-lie/src/family/transform.rs#L99-L125)
+built a dense selection matrix and routed it through
 [transform](../../../crates/syntaqs-lie/src/family/transform.rs#L74-L97).
 [Reconstruction](../../../crates/syntaqs-lie/src/family.rs#L98-L113) builds
 a scaled term for every source operator, including those with coefficient
-zero. Each selected operator thus retains the unselected inputs as well.
-A family with n inputs and k selections builds n × k scaled operands in
+zero. Each selected operator thus retained the unselected inputs as well.
+A family with n inputs and k selections built n × k scaled operands in
 addition to retaining the required matrix.
 
-This affects subsequent computations. Selecting only index 0 of local
+This affected subsequent computations. Selecting only index 0 of local
 `[Sx, (Sx + Sz)^12]` and computing its 1×1 Gram matrix took 16,377
 primitive products for the expected 1/4. The [local adapter](../../../crates/syntaqs-lie/src/expression.rs#L49-L51)
-collects both sides of the overlap, including the zero-weight power.
+collected both sides of the overlap, including the zero-weight power.
 For `[Sx, NaN × Sz]` the selected family's Gram check returned `NonFinite`.
 The latter result illustrates the coupling under [special-value semantics](../../design/numerics.md).
 It does not establish a promise to accept nonfinite analysis inputs.
 
-- [ ] Validate indices before allocating the matrix, select
+- [x] Validate indices before allocating the matrix, select
   the requested shared handles in order, and preserve the common context
   and selection matrix. Test repeated indices, empty and invalid selections,
   unbound inputs in an explicit family, and an instrumented unselected
@@ -89,19 +90,20 @@ No mismatched result was observed for valid coordinates.
 
 ## [P2] ARCH-05 Make the core and Lie integration boundary explicit
 
-Three public methods hidden from rustdoc implement
+**Resolved in [Phase 2](phase-2/README.md).** At the reviewed revision,
+three public methods hidden from rustdoc implemented
 [compact local collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L29-L44),
-[conditional commutator collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L83-L108)
-and [batched HS contraction](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L301-L331).
-The [Lie adapter](../../../crates/syntaqs-lie/src/expression.rs#L89-L135)
-must interpret `None` as a request to rebuild the symbolic bracket, decide
+[conditional commutator collection](../../../crates/syntaqs-core/src/evaluate/collect.rs#L83-L127)
+and [batched HS contraction](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L287-L318).
+The [Lie adapter](../../../crates/syntaqs-lie/src/expression.rs#L87-L134)
+had to interpret `None` as a request to rebuild the symbolic bracket, decide
 where to bind, and choose between ordinary and prepared overlaps. The
 [closure caller](../../../crates/syntaqs-lie/src/representation.rs#L244-L257)
 also relies on output order and cardinality when constructing coordinates.
-Dependency direction is intact. The maintenance issue is that a change to
-fast-path eligibility or context handling spans two crates.
+Changing fast-path eligibility or context handling previously required
+coordinated changes in both crates.
 
-- [ ] Give core one operation that returns an ordinary
+- [x] Give core one operation that returns an ordinary
   commutator with a defined fallback and explicit space policy. Keep the Lie
   factor `−i` and rejection of conflicting family bindings in Lie. Document
   which cross-crate operations are supported, including ordered output and
@@ -112,21 +114,21 @@ fast-path eligibility or context handling spans two crates.
 
 ## [P2] ARCH-06 Drop the unused parity-operator requirement from placed Lie analysis
 
-The [placed FamilyExpression implementation](../../../crates/syntaqs-lie/src/expression.rs#L67-L77)
-requires `ParityOperator`. The [core capability table](../../design/composite-expression.md#42-shared-apis-and-minimal-capabilities)
+**Resolved in [Phase 2](phase-2/README.md).** At the reviewed revision,
+the [placed FamilyExpression implementation](../../../crates/syntaqs-lie/src/expression.rs#L67-L77)
+required `ParityOperator`. The [core capability table](../../design/composite-expression.md#42-shared-apis-and-minimal-capabilities)
 distinguishes parity classification for operator contractions from creating
 a parity operator for state action. The Lie adapter only uses the former.
-The [minimal fixture](../../../crates/syntaqs-lie/tests/operator_family.rs#L521-L565)
-currently implements both, so it cannot detect this dependency.
+The [minimal fixture](../../../crates/syntaqs-lie/tests/operator_family.rs#L529-L609)
+originally implemented both, so it could not detect this dependency.
 
 A custom two-element algebra with XOR multiplication, even parity, identity,
 adjoint and trace compiled and ran core collection, commutator preparation
 and both HS paths. Adding `OperatorFamily::new_in([x], &space)` failed with
-`E0277` for `ParityOperator` alone. This matches the current
-[Lie contract](../../design/lie.md#1-scope-and-contexts) but burdens
-operator-only users with a capability that the calculation never invokes.
+`E0277` for `ParityOperator` alone. The [Lie contract](../../design/lie.md#1-scope-and-contexts) now requires
+only parity classification for these operator-only calculations.
 
-- [ ] Narrow the placed adapter bound and update that
+- [x] Narrow the placed adapter bound and update that
   contract together. Run the fixture without `ParityOperator` through family
   validation, projection and closure. Keep the grading requirements for
   actual state action and test odd placed brackets independently.

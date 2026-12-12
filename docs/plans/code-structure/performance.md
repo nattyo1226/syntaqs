@@ -181,10 +181,11 @@ result was one in all cases.
 
 ## [P2] PERF-07 Prepare family operands once for a Gram matrix
 
+**Resolved in [Phase 2](phase-2/README.md).** At the reviewed revision,
 [Gram construction](../../../crates/syntaqs-lie/src/family/gram.rs#L62-L87)
-calls `hs_in` for all n² ordered pairs. Each [local call](../../../crates/syntaqs-lie/src/expression.rs#L49-L64)
-collects both operands. The [placed path](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L232-L243)
-reuses a shared root within one pair. Neither shares evaluation across
+called `hs_in` for all n² ordered pairs. Each [local call](../../../crates/syntaqs-lie/src/expression.rs#L49-L64)
+collected both operands. The [placed path](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L232-L243)
+reused a shared root within one pair. Neither shared evaluation across
 the matrix. [Closure](../../../crates/syntaqs-lie/src/representation.rs#L244-L257)
 already has a bulk contraction operation.
 
@@ -192,23 +193,24 @@ For n copies of one local `Sx * Sz` handle, a spin-half `Product` counter
 recorded 12, 48, 192 and 768 calls for n = 2, 4, 8 and 16.
 Each pair required two input products and one overlap product. Repeated
 candidates are legal for Gram diagnostics. More generally the loops
-re-evaluate each source in every row and column.
+re-evaluated each source in every row and column.
 
-- [ ] Compare column-wise use of `prepare_hs_against` with the
+- [x] Compare column-wise use of `prepare_hs_against` with the
   pairwise implementation, including preparation memory. Retain every
   ordered value for asymmetry and finite-data checks. Reusing an operand
   does not require inferring the lower triangle by symmetry.
-- [ ] Count primitive work on distinct and repeated operators. Check
+- [x] Count primitive work on distinct and repeated operators. Check
   complex non-Hermitian Gram entries, singular candidates, compatible placed
   contexts and both precisions against [independent references](../../../crates/syntaqs-lie/tests/operator_family.rs).
 
 ## [P2] PERF-08 Detect a zero adjoint representation before allocating constraints
 
-[Full commutant construction](../../../crates/syntaqs-lie/src/invariant.rs#L327-L345)
-always builds the [dense constraint matrix](../../../crates/syntaqs-lie/src/invariant.rs#L208-L224)
+**Resolved in [Phase 2](phase-2/README.md).** At the reviewed revision,
+[Full commutant construction](../../../crates/syntaqs-lie/src/invariant.rs#L365-L402)
+always built the [dense constraint matrix](../../../crates/syntaqs-lie/src/invariant.rs#L233-L262)
 with n³ rows and n² columns. [Rank analysis](../../../crates/syntaqs-lie/src/numerical/kernels.rs#L142-L155)
-recognizes exact zero only after the matrix exists. Even an abelian algebra
-with every adjoint entry exactly zero requires n⁵ scalars in this path. The required n²
+recognized exact zero only after allocation. Even an abelian algebra
+with every adjoint entry exactly zero required n⁵ scalars in this path. The required n²
 output matrices contain n⁴ scalars in total.
 
 With n distinct placed `2 Sz` generators in f64, the measured diagnostics at
@@ -217,12 +219,12 @@ constraint array alone represents 63,700,992 bytes. At n = 64 this would be
 8 GiB before any other storage. These are shape-based byte counts. The
 largest executed case was n = 24.
 
-- [ ] Detect all-zero adjoint entries before constraint construction.
+- [x] Detect all-zero adjoint entries before constraint construction.
   Generate the matrix-unit basis and the same [diagnostic fields](../../design/lie.md#6-adjoint-commutant-and-center)
   directly, including the cutoff for the original shape. Check shape arithmetic
   before allocating general constraints.
-- [ ] Compare small abelian cases with the dense path, including
-  basis order, singular values, cutoff and all residual checks. Exercise an
+- [x] Compare small abelian cases with the dense path, including
+  basis order, singular values, cutoff and all residual checks. Exercise a
   small nonzero input classified as rank zero. It must still undergo
-  [residual validation](../../../crates/syntaqs-lie/src/invariant/tests.rs#L41-L54).
+  [residual validation](../../../crates/syntaqs-lie/src/invariant/tests.rs#L62-L77).
   Measure peak allocation separately from the mandatory output.

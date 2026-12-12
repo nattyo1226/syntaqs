@@ -288,7 +288,9 @@ where
     ///
     /// The returned operation validates and evaluates each right operand once
     /// and returns the overlaps in the original left-operand order. The
-    /// explicit ambient space overrides existing bindings.
+    /// explicit ambient space overrides existing bindings. The returned
+    /// closure retains the prepared basis for its lifetime. Each successful
+    /// call yields exactly one value per left operand, including duplicates.
     #[doc(hidden)]
     pub fn prepare_hs_against_in<'a>(
         left: &'a [Self],

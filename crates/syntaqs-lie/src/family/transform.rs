@@ -100,14 +100,27 @@ impl<E: FamilyExpression> OperatorFamily<E> {
     /// Selects elements in the requested order and retains their selection matrix.
     /// Repeated indices are allowed; an empty selection is an error.
     pub fn select(&self, indices: &[usize]) -> Result<FamilyTransform<'_, E>, LieError<E::Real>> {
+        if indices.is_empty() {
+            return Err(LieError::EmptyFamily);
+        }
+        if indices.iter().any(|&i| i >= self.len()) {
+            return Err(NumericalError::Shape("selection index outside family").into());
+        }
         let mut matrix = Array2::zeros((self.len(), indices.len()));
         for (j, &i) in indices.iter().enumerate() {
-            if i >= self.len() {
-                return Err(NumericalError::Shape("selection index outside family").into());
-            }
             matrix[(i, j)] = E::Real::one();
         }
-        self.transform(matrix.view())
+        // Each original handle has already passed the same context checks.
+        let family = Self {
+            operators: indices.iter().map(|&i| self.operators[i].clone()).collect(),
+            context: self.context.clone(),
+        };
+        Ok(FamilyTransform {
+            source: self,
+            family,
+            matrix,
+            options: None,
+        })
     }
 }
 

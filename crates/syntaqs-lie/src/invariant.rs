@@ -2,11 +2,11 @@
 
 use ndarray::{Array1, Array2};
 use ndarray_linalg::{Lapack, Scalar};
-use num_traits::{Float, Zero};
+use num_traits::{Float, One, Zero};
 
 use crate::{
-    AdjointRepresentation, FamilyExpression, LieError, NumericalOptions, OperatorFamily,
-    ToleranceCheck,
+    AdjointRepresentation, FamilyExpression, LieError, NumericalError, NumericalOptions,
+    OperatorFamily, ToleranceCheck,
     numerical::kernels::{RankAnalysis, finite, rank_nullspace},
 };
 
@@ -171,6 +171,24 @@ where
     Ok(checks)
 }
 
+fn zero_diagnostics<R: Float + num_traits::FromPrimitive>(
+    (rows, columns): (usize, usize),
+    options: &NumericalOptions<R>,
+) -> Result<ConstraintDiagnostics<R>, NumericalError>
+where
+    NumericalOptions<R>: Default,
+{
+    Ok(ConstraintDiagnostics {
+        rows,
+        columns,
+        rank: 0,
+        relative_cutoff: options.rank_cutoff(rows, columns)?,
+        threshold: R::zero(),
+        singular_values: Array1::zeros(rows.min(columns)),
+        residuals: vec![options.residual.check(R::zero(), R::zero())?; columns],
+    })
+}
+
 /// Builds diagnostics for the constraints supplied to the rank analysis.
 pub(crate) fn diagnostics<R>(
     constraints: &Array2<R>,
@@ -182,12 +200,10 @@ where
     R: Float + Scalar<Real = R> + Lapack,
     NumericalOptions<R>: Default,
 {
-    let residuals = if analysis.input_is_zero() {
-        let check = options.residual.check(R::zero(), R::zero())?;
-        vec![check; analysis.nullspace.ncols()]
-    } else {
-        constraint_checks(constraints, &analysis.nullspace, options, operation)?
-    };
+    if analysis.input_is_zero() {
+        return Ok(zero_diagnostics(constraints.dim(), options)?);
+    }
+    let residuals = constraint_checks(constraints, &analysis.nullspace, options, operation)?;
     Ok(ConstraintDiagnostics {
         rows: constraints.nrows(),
         columns: constraints.ncols(),
@@ -205,10 +221,32 @@ pub(crate) fn adjoint_kernel<R: Float>(matrices: &[Array2<R>], n: usize) -> Arra
     })
 }
 
-fn commutant_constraints<R: Float>(matrices: &[Array2<R>], n: usize) -> Array2<R> {
+fn commutant_shape(count: usize, n: usize) -> Result<(usize, usize), NumericalError> {
+    let overflow = NumericalError::Shape("adjoint commutant dimensions overflow");
+    let Some(columns) = n.checked_mul(n) else {
+        return Err(overflow);
+    };
+    let rows = count.checked_mul(columns).ok_or(overflow)?;
+    Ok((rows, columns))
+}
+
+fn commutant_constraints<R: Float>(
+    matrices: &[Array2<R>],
+    n: usize,
+) -> Result<Array2<R>, NumericalError> {
+    let (rows, columns) = commutant_shape(matrices.len(), n)?;
+    if rows
+        .checked_mul(columns)
+        .and_then(|size| size.checked_mul(size_of::<R>()))
+        .is_none_or(|bytes| bytes > isize::MAX as usize)
+    {
+        return Err(NumericalError::Shape(
+            "adjoint commutant constraints too large",
+        ));
+    }
     // Rows (generator,k,l), unknowns C[a,b] in row-major order.
     // (CA-AC)[k,l] = sum_b C[k,b] A[b,l] - sum_a A[k,a] C[a,l].
-    let mut result = Array2::zeros((matrices.len() * n * n, n * n));
+    let mut result = Array2::zeros((rows, columns));
     for (i, matrix) in matrices.iter().enumerate() {
         for k in 0..n {
             for l in 0..n {
@@ -220,7 +258,7 @@ fn commutant_constraints<R: Float>(matrices: &[Array2<R>], n: usize) -> Array2<R
             }
         }
     }
-    result
+    Ok(result)
 }
 
 pub(crate) struct OrthonormalCoordinates<R> {
@@ -326,7 +364,26 @@ where
     /// residual tolerance. A valid nullspace is not treated as a singular basis.
     pub fn commutant(&self) -> Result<AdjointCommutant<'a, E>, LieError<E::Real>> {
         let n = self.family().len();
-        let constraints = commutant_constraints(self.matrices(), n);
+        // Only exact zeros imply a zero residual for every matrix unit.
+        // A numerical rank of zero alone does not justify skipping the checks.
+        if self.matrices().iter().flatten().all(Zero::is_zero) {
+            let shape = commutant_shape(self.matrices().len(), n)?;
+            let diagnostics = zero_diagnostics(shape, self.options())?;
+            let matrices = (0..diagnostics.columns)
+                .map(|index| {
+                    let mut unit = Array2::zeros((n, n));
+                    unit[(index / n, index % n)] = E::Real::one();
+                    unit
+                })
+                .collect();
+            return Ok(AdjointCommutant {
+                family: self.family(),
+                matrices,
+                diagnostics,
+                options: *self.options(),
+            });
+        }
+        let constraints = commutant_constraints(self.matrices(), n)?;
         let analysis = rank_nullspace(&constraints, self.options())?;
         let diagnostics =
             diagnostics(&constraints, &analysis, self.options(), "adjoint commutant")?;

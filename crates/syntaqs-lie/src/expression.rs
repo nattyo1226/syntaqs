@@ -6,9 +6,9 @@ use ndarray_linalg::{Lapack, Scalar};
 use num_complex::Complex;
 use num_traits::Float;
 use syntaqs_core::{
-    algebra::Adjoint, algebra::HomogeneousParity, algebra::Identity, algebra::ParityOperator,
-    algebra::Product, algebra::Trace, expression::composite::Operator,
-    expression::error::ExpressionError, expression::local::LocalOperator, space::HilbertSpace,
+    algebra::Adjoint, algebra::HomogeneousParity, algebra::Identity, algebra::Product,
+    algebra::Trace, expression::composite::Operator, expression::error::ExpressionError,
+    expression::local::LocalOperator, space::HilbertSpace,
 };
 
 impl<O, R> FamilyExpression for LocalOperator<O, Complex<R>>
@@ -71,7 +71,6 @@ where
     O: PartialEq
         + Identity
         + HomogeneousParity
-        + ParityOperator
         + Product<Complex<R>, Term = O>
         + Adjoint<Complex<R>, Term = O>
         + Trace<Complex<R>>,
@@ -118,11 +117,10 @@ where
         rhs: &Self,
         context: &Self::Context,
     ) -> Result<Self, ExpressionError> {
-        if let Some(commutator) = self.try_collect_commutator_in(rhs, context)? {
-            return Ok(commutator.scaled(Complex::new(R::zero(), -R::one())));
-        }
-        self.in_context(context)?
-            .lie_bracket_expression(&rhs.in_context(context)?)
+        // Family construction already rejected conflicting bindings.
+        Ok(self
+            .commutator_in(rhs, context)?
+            .scaled(Complex::new(R::zero(), -R::one())))
     }
     fn hs_in(&self, rhs: &Self, context: &Self::Context) -> Result<Complex<R>, ExpressionError> {
         self.hs_inner_product_in(rhs, context)

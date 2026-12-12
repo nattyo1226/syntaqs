@@ -23,7 +23,8 @@ Public analysis types are defined under `family`, `representation`, `invariant`,
 `OperatorFamily<E>` uses the sealed `FamilyExpression` adapter for core's
 `LocalOperator<O,Complex<R>>` and `Operator<I,O,Complex<R>>`, with R=f32/f64.
 Primitives supply Product, Adjoint, Trace, Identity, and PartialEq; placed inputs
-also use core's parity traits and `I: Ord`. No Clone on primitives or indices,
+also require `HomogeneousParity` and `I: Ord`. They need no `ParityOperator`.
+No Clone on primitives or indices,
 Dimension, state type, state basis, or physical matrix export is required.
 The metric is fixed normalized HS, `Tr(A†B)/D`. Placed operators use
 [scaled core contractions](numerics.md#4-composite-contraction-arithmetic)
@@ -41,6 +42,11 @@ do not bypass context checks. Targets obey the same checks.
 
 Construction does not require mathematical validity. `gram(&options)` evaluates
 the full complex `G[i,j]=<B_i,B_j>` and retains the family, options, and norms.
+Gram construction prepares the ordered family once on the left, then prepares
+each right operand once for its column. Both triangles are evaluated and
+checked for finite entries independently. Prepared data lives only for this
+query.
+
 `GramMatrix::validate()` and `OperatorFamily::validate(&options)` return
 `FamilyValidation`: ordered checks of `||B_i-B_i†||` at scale `||B_i||`, and an
 `IndependenceReport`. No closure or Lie-algebra validity is claimed.
@@ -155,10 +161,19 @@ bracket's normalized HS norm as scale. Nonclosed candidates return failed checks
 dependent and non-Hermitian candidates must first be diagnosed with `validate`.
 No inputs are removed and no pseudoinverse is used.
 
+Lie checks family bindings before invoking core and applies the factor `-i`.
+Core's `commutator_in` validates both operands against the explicit space,
+which replaces earlier bindings, and returns the ordinary commutator bound to
+that space. Core chooses between sparse collection and symbolic evaluation.
 For placed closure targets with two overlapping sparse sums, core can collect
 the bracket once using an index of term support. It skips disjoint commuting
 pairs and keeps disjoint odd–odd pairs in a graded space. Other targets
 follow the symbolic evaluation path.
+
+The internal cross-crate operations also include `collect_terms_compact` for
+local reconstruction and `prepare_hs_against_in` for placed contractions.
+The latter uses the explicit space and returns one overlap per left operand
+in input order, including duplicates. Preparation lasts for one query.
 
 Closure prepares the basis once for the Gram right-hand sides. For each
 ordered bracket it prepares the target once and contracts it against every
@@ -185,6 +200,8 @@ All claims of closure are relative to the recorded numerical tolerances.
 real matrix has one row per original input and at least one column; rectangular
 and singular transforms are allowed. `select(indices)` constructs the equivalent
 selection matrix, preserving requested order and allowing repeated indices.
+It copies only the selected handles and retains the family context. An unbound
+input stays unbound inside the selected family.
 Neither operation demands Hermiticity, independence, or closure.
 `FamilyTransform` owns the new family, borrows its source, and retains `U`.
 It preserves the common context and supports reconstruction through its columns.
@@ -219,7 +236,11 @@ invertible basis transformation `U`, its matrix subspace transforms by
 `C_new=U^-1 C_old U`. Individual SVD basis matrices are not prescribed.
 This is distinct from a physical-operator centralizer and from the smaller
 symmetric commuting subspace. In particular an n-dimensional abelian algebra
-has a full n²-dimensional real commutant.
+has a full n²-dimensional real commutant. When all adjoint entries are
+exactly zero, the solver emits row-major matrix units directly. Diagnostics
+still use the original n³ by n² shape, cutoff, zero singular values and one
+zero residual per unit. Nonzero inputs follow the general path even when
+the numerical rank is zero.
 
 Center extraction constructs internal normalized-HS orthonormal coordinates
 from one input Gram evaluation. With that matrix `G`, the retained forward
