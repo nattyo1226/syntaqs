@@ -74,10 +74,8 @@ pub mod decomposition;
 mod expression;
 pub mod family;
 pub mod invariant;
-pub mod representation;
-// Some kernels are reserved for subsequent Lie-representation operations.
-#[allow(dead_code)]
 pub mod numerical;
+pub mod representation;
 
 pub(crate) use decomposition::DecompositionAttempt;
 pub(crate) use family::{

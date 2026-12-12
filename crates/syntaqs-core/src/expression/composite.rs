@@ -74,7 +74,6 @@ pub struct Operator<I, O, C> {
 #[derive(Debug)]
 pub(crate) struct StateExpr<I, S, O, C> {
     root: Option<Arc<StateNode<I, S, O, C>>>,
-    pub(crate) pending_action: bool,
 }
 #[derive(Debug)]
 pub(crate) struct OpExpr<I, O, C> {
@@ -111,7 +110,6 @@ impl<I, S, O, C> Clone for StateExpr<I, S, O, C> {
     fn clone(&self) -> Self {
         Self {
             root: self.root.clone(),
-            pending_action: self.pending_action,
         }
     }
 }
@@ -141,16 +139,8 @@ impl<I, O, C> Clone for Operator<I, O, C> {
 
 impl<I, S, O, C> StateExpr<I, S, O, C> {
     pub(crate) fn new(node: StateNode<I, S, O, C>) -> Self {
-        let pending_action = match &node {
-            StateNode::Local(local, _) => local.has_pending_action(),
-            StateNode::Unit => false,
-            StateNode::Scale(s) => s.operand.pending_action,
-            StateNode::Sum(s) | StateNode::Tensor(s) => s.iter().any(|c| c.pending_action),
-            StateNode::Act(_) => true,
-        };
         Self {
             root: Some(Arc::new(node)),
-            pending_action,
         }
     }
     pub(crate) fn node(&self) -> &StateNode<I, S, O, C> {

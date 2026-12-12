@@ -1,8 +1,8 @@
 # Review evidence
 
 Reviewed 2026-12-12 at `4f0fb100bc5ba1046153a7b6521cc4e658ccad7d`.
-The checks below concern the existing implementation. The proposed fixes
-and regression criteria in the [review](README.md) remain open.
+These checks describe the original revision. The [review](README.md) links
+to the later implementation and verification results for each finding.
 
 ## Coverage
 

@@ -97,20 +97,14 @@ environment.
 
 ## [P3] BUG-03 Normalization drops the expression error from the source chain
 
-[Normalization](../../design/normalization.md#1-norm-and-normalization-apis-and-features)
-requires the expression error as a source. Computing `normalized_expectation`
-for a spin-up state on `a` with an unbound `Sz` placed on `b` produced
-`NormalizationError::Expression(ExpressionError::MissingIndex)`. The
-variant retained the value, but `std::error::Error::source(&err)` returned
-`None`. Generic error reporters therefore lose the cause.
+**Resolved in [Phase 5](phase-5/README.md).** A spin-up state on site
+`a` with an unbound `Sz` on site `b` produced the right error variant, but
+the transparent wrapper forwarded to the inner error's own source.
+For `MissingIndex` that source was absent.
 
-The [transparent variant](../../../crates/syntaqs-normalize/src/lib.rs#L32-L41)
-forwards to the inner error's source. [MissingIndex](../../../crates/syntaqs-core/src/expression/error.rs#L13-L16)
-has none.
-
-- [ ] Use the same explicit display and source treatment as
-  [ExportError::Expression](../../../crates/syntaqs-export/src/lib.rs#L79-L81).
-- [ ] Assert the outer variant, unchanged display and a source
-  downcast to `ExpressionError` for a missing index and incompatible space.
-  Keep `ZeroNorm` source-free. The [export tests](../../../crates/syntaqs-export/tests/contracts.rs#L364-L375)
-  already check this distinction.
+- [x] [NormalizationError](../../../crates/syntaqs-normalize/src/lib.rs#L32-L41)
+  retains the original display and exposes `ExpressionError` as its direct
+  source, as required by the [normalization contract](../../design/normalization.md#1-norm-and-normalization-apis-and-features).
+- [x] [Regression tests](../../../crates/syntaqs-normalize/tests/expectation.rs)
+  check the outer variant, display and source downcast for `MissingIndex`
+  and `IncompatibleSpaces`. `ZeroNorm` still has no source.

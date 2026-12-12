@@ -17,8 +17,14 @@ fn input_spectrum_is_shared_and_only_projection_requires_lu() {
     assert_eq!((SPECTRA.replace(0), LU_CALLS.replace(0)), (2, 0));
     family.orthogonalize(&options).unwrap();
     assert_eq!((SPECTRA.replace(0), LU_CALLS.replace(0)), (2, 0));
-    gram.factorize().unwrap();
+    let factor = gram.factorize().unwrap();
     assert_eq!((SPECTRA.replace(0), LU_CALLS.replace(0)), (1, 1));
+    for (i, target) in family.iter().enumerate() {
+        let projection = factor.project(target).unwrap();
+        assert!(projection.in_span());
+        assert_eq!(projection.coordinates().values()[i], 1.);
+    }
+    assert_eq!((SPECTRA.get(), LU_CALLS.get()), (0, 0));
 }
 
 macro_rules! cutoff_test {

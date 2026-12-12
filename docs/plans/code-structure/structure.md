@@ -137,72 +137,50 @@ was correctly stored as compressed sparse columns.
 
 ## [P3] ARCH-08 Share spin-chain pairing and validation policy
 
-[Spin-half XYZ](../../../crates/syntaqs-spin-half/src/models.rs#L28-L84),
-[spin-one XYZ](../../../crates/syntaqs-spin-one/src/models.rs#L27-L87) and
-[BLBQ](../../../crates/syntaqs-spin-one/src/models.rs#L138-L157) repeat
-the same sequence. Each validates a mapper in `model_space`, discards it,
-creates another mapper, handles an infallible neighbor rule and indexes
-two entries from a dynamically sized Cartesian row. A change in the
-[site-pair contract](../../design/models.md#42-public-construction-and-spaces)
-would require coordinated updates in three loops.
+**Resolved in [Phase 5](phase-5/README.md).** The spin models previously validated a
+site mapping twice and interpreted dynamic Cartesian rows at each call site.
 
-- [ ] Retain the validated mapper and give the existing
-  [geometry mapping code](../../../crates/syntaqs-geometry/src/mapping.rs#L119-L144)
-  a focused way to yield borrowed neighbor leaf pairs if it removes these
-  repeated assumptions. Keep ambient tensor construction, physical signs and
-  the square for each BLBQ pair with the models. Preserve the
-  [Hubbard equal-spin rule](../../../crates/syntaqs-fermion/src/models.rs#L110-L154).
-  Test both spin crates with empty and nested sites, two periodic sites,
-  zero couplings, duplicates and non-Clone indices.
+- [x] [Geometry](../../../crates/syntaqs-geometry/src/mapping.rs) yields
+  borrowed nearest-neighbor leaf pairs from one validated mapper.
+- [x] [Spin-half XYZ](../../../crates/syntaqs-spin-half/src/models.rs)
+  and [spin-one XYZ and BLBQ](../../../crates/syntaqs-spin-one/src/models.rs)
+  keep ambient-space validation and physical couplings. BLBQ squares each
+  pair separately. The [Hubbard equal-spin rule](../../../crates/syntaqs-fermion/src/models.rs#L110-L154)
+  is unchanged.
 
 ## [P3] ARCH-09 Define each built-in basis order once
 
-The same order appears in forward arrays, reverse matches and expansion
-literals in the [spin-half](../../../crates/syntaqs-spin-half/src/basis.rs#L62-L125),
-[spin-one](../../../crates/syntaqs-spin-one/src/basis.rs#L53-L131) and
-[fermion](../../../crates/syntaqs-fermion/src/basis.rs#L52-L117) bases.
-For example, the spin-one expansion of `Q1p` refers to slots 8 and 7.
-A basis edit can leave both numbers in range while changing the physical
-meaning of the expansion. [Index validation](../../../crates/syntaqs-core/src/basis/expansion/local.rs#L15-L30)
-cannot detect that error.
+**Resolved in [Phase 5](phase-5/README.md).** Independent arrays, reverse matches and
+literal expansion indices previously encoded the same basis order.
 
-- [ ] Use named slots or a single ordered member definition
-  within each algebra. Keep coefficient capabilities separate from element
-  lookup and avoid imposing new comparison bounds on user-defined bases.
-  Retain independent order expectations and matrix references in tests, so
-  the checks cannot inherit the same mistake. Preserve the externally
-  observable order of existing coordinates.
+- [x] Each [spin-half](../../../crates/syntaqs-spin-half/src/basis.rs),
+  [spin-one](../../../crates/syntaqs-spin-one/src/basis.rs) and
+  [fermion](../../../crates/syntaqs-fermion/src/basis.rs) basis owns one
+  ordered member array. For example, `Q1p` now names `Qzx` and `Qyz`.
+- [x] Preserve observable order and existing coefficient bounds. The test
+  references stay independent of the implementation arrays.
 
 ## [P3] ARCH-10 Confine the unused solver and restore numerical lint coverage
 
-The [Lie crate root](../../../crates/syntaqs-lie/src/lib.rs#L73-L80) suppresses
-`dead_code` for the entire numerical module. Compiling its library with
-`--force-warn dead-code` reported the [general solver](../../../crates/syntaqs-lie/src/numerical/kernels.rs#L185-L214).
-Only [kernel tests](../../../crates/syntaqs-lie/src/numerical/kernels/tests.rs#L20-L57)
-use it. It applies the SVD rank policy. The production
-[projection solve](../../../crates/syntaqs-lie/src/family/projection.rs#L208-L224)
-uses a retained LU after a separate Gram cutoff. Tests of the former do
-not exercise that production path.
+**Resolved in [Phase 5](phase-5/README.md).** The numerical module previously suppressed
+unused-code warnings for every kernel to accommodate a test-only solver.
 
-- [ ] Scope the general solver to tests if it still serves
-  as a reference, or retire it if the reference is no longer needed. Remove the
-  module-wide allowance. Keep the rank and Gram policies independent and
-  verify forced warnings plus the [production projection tests](../../../crates/syntaqs-lie/tests/operator_family.rs).
+- [x] The [general solver](../../../crates/syntaqs-lie/src/numerical/kernels.rs)
+  is now a private test reference for SVD rank policy. The module-wide
+  allowance is gone.
+- [x] [Projection](../../../crates/syntaqs-lie/src/family/projection.rs)
+  still applies the Gram cutoff and reuses its LU factorization. A
+  [call-count test](../../../crates/syntaqs-lie/src/family/gram/tests.rs)
+  now projects multiple targets after one factorization.
 
 ## [P3] ARCH-11 Reassess action flags maintained only for inspection
 
-[LocalState](../../../crates/syntaqs-core/src/expression/local.rs#L94-L109)
-and [StateExpr](../../../crates/syntaqs-core/src/expression/composite.rs#L142-L155)
-compute an action bit on every construction. It propagates through clones,
-sums and tensors. The [evaluator](../../../crates/syntaqs-core/src/evaluate/composite.rs#L151-L163)
-uses node structure for its fast paths. The remaining consumers are flag
-propagation, derived Debug and [tests of bookkeeping](../../../crates/syntaqs-core/tests/formatting.rs#L463-L485).
-An action-free sum can still require collection, so the flag cannot
-establish normalized form.
+**Resolved in [Phase 5](phase-5/README.md).** State handles previously propagated a bit
+used for inspection. An action-free sum can still require collection.
 
-- [ ] Decide whether the diagnostic warrants storing the
-  bit on every state handle. If only inspection needs it, derive that
-  information when inspecting syntax and test observable action behavior
-  and sharing. Account for the [existing description](../../design/composite-expression.md#114-natural-state-collection-between-actions)
-  and Debug tests. Measure handle size and construction work before changing
-  storage. No runtime speedup is assumed.
+- [x] Remove the flags from [local](../../../crates/syntaqs-core/src/expression/local.rs)
+  and [composite](../../../crates/syntaqs-core/src/expression/composite.rs)
+  state handles. Structural Debug retains the actual action nodes.
+- [x] Check shared inputs, delayed execution and reuse after evaluation.
+  Record size, construction time and retained allocation measurements in
+  the phase report.

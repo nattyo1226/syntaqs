@@ -397,8 +397,10 @@ fn action_uses_no_product_shares_spectators_and_preserves_original_inputs() {
         panic!("tensor");
     };
     assert!(before.as_slice()[1].shares_node_with(&after.as_slice()[1]));
-    assert!(!state.expression.pending_action && action.expression.pending_action);
-    assert!(!result.expression.pending_action);
+    let StateNode::Act(pending) = action.expression.node() else {
+        panic!("delayed action")
+    };
+    assert!(pending.state.shares_node_with(&state.expression));
     assert!(
         result
             .evaluate()
@@ -406,6 +408,7 @@ fn action_uses_no_product_shares_spectators_and_preserves_original_inputs() {
             .expression
             .shares_node_with(&result.expression)
     );
+    assert_eq!(counts.acts.get(), 1);
     let identity = O::identity();
     assert!(
         state

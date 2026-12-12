@@ -6,10 +6,7 @@ use core::ops::Neg;
 use syntaqs_core::{
     expression::error::ExpressionError, space::HilbertSpace, space::SpaceError, system::OperatorOf,
 };
-use syntaqs_geometry::{
-    geometry::chain::Chain, mapping::MappingError, mapping::SiteMapper,
-    relation::nearest_neighbor::NearestNeighbors,
-};
+use syntaqs_geometry::{geometry::chain::Chain, mapping::MappingError, mapping::SiteMapper};
 
 /// Failure to construct a spin model on a site-ordered space assignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -23,15 +20,6 @@ pub enum ModelError {
     /// Placement or binding failed.
     #[error("{0}")]
     Expression(#[from] ExpressionError),
-}
-
-// Validate independently of edge enumeration, sharing the existing site trees.
-fn model_space<I: Ord>(
-    chain: &Chain,
-    factors: &[HilbertSpace<I>],
-) -> Result<HilbertSpace<I>, ModelError> {
-    SiteMapper::new(chain, factors)?;
-    Ok(HilbertSpace::tensor_all(factors.iter().cloned())?)
 }
 
 /// Model constructors for the selected SpinHalf system.
@@ -60,25 +48,18 @@ impl<C> SpinHalfModels<SpinHalf<C>> {
     where
         C: Clone + From<R> + Neg<Output = C>,
     {
-        let space = model_space(chain, factors)?;
+        let mapper = SiteMapper::new(chain, factors)?;
+        let space = HilbertSpace::tensor_all(mapper.values().iter().cloned())?;
         let axes = [
             (SpinHalfOperator::Sx, -C::from(jx)),
             (SpinHalfOperator::Sy, -C::from(jy)),
             (SpinHalfOperator::Sz, -C::from(jz)),
         ];
         let mut terms = Vec::new();
-        let mapper = SiteMapper::new(chain, factors)?;
-        for group in mapper
-            .groups(&NearestNeighbors)
-            .unwrap_or_else(|never| match never {})
-        {
-            let group = group?;
-            for pair in group.leaves_cartesian() {
-                let (left, right) = (pair[0], pair[1]);
-                for (primitive, coupling) in &axes {
-                    let local = SpinHalf::<C>::operator(*primitive);
-                    terms.push((local.at(left)? * local.at(right)?)?.scaled(coupling.clone()));
-                }
+        for (left, right) in mapper.nearest_neighbor_leaf_pairs() {
+            for (primitive, coupling) in &axes {
+                let local = SpinHalf::<C>::operator(*primitive);
+                terms.push((local.at(left)? * local.at(right)?)?.scaled(coupling.clone()));
             }
         }
         Ok(OperatorOf::<SpinHalf<C>, I>::sum(terms)?.bind(&space)?)

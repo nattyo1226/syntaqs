@@ -463,7 +463,9 @@ first-occurrence order. Nonreflexive primitives and retained coefficients stay
 distinct when the evaluator reuses normalization work. Once evaluation finishes, an
 iterative pass constructs the reachable expression nodes from the final
 shapes and coefficients. It reuses source nodes whose normalized children
-already match. Action-presence flags describe pending actions.
+already match. Pending actions appear as `Act` nodes in structural Debug
+output. State handles carry no separate action flag. Even a sum without
+actions can still require collection.
 
 The full state-evaluation bounds are listed with the
 [public evaluation contracts](#42-shared-apis-and-minimal-capabilities).

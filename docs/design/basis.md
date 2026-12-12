@@ -14,6 +14,9 @@ Core owns basis capabilities, whole-expression expansion, composite bases, and c
 A basis value such as `CartesianBasis` has one member order for each primitive
 type it supports. Calls such as `SzBasis.element(0)` need only `BasisElements`
 in scope. Each expansion implementation supplies the numeric bounds it needs.
+Each built-in spin and fermion basis defines its order in a single member
+array. Element lookup and reverse lookup use that array. Expansion rules
+refer to basis members by name when selecting their coordinates.
 
 | Processing | State primitive `S` | Operator primitive `O` |
 | --- | --- | --- |

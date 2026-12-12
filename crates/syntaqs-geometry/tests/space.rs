@@ -79,6 +79,10 @@ fn nested_variable_length_sites_cartesian_and_positional_pairs_keep_order() {
         ids(pairs(&SiteMapper::new(&chain, &factors).unwrap(), true))
     );
     let mapper = SiteMapper::from_space(&chain, &full).unwrap();
+    assert_eq!(
+        ids(mapper.nearest_neighbor_leaf_pairs()),
+        ids(pairs(&mapper, false))
+    );
     for (group, [i, j]) in mapper
         .groups(&NearestNeighbors)
         .unwrap()
@@ -332,4 +336,23 @@ fn leaf_combination_needs_no_index_traits_and_accepts_fn_once() {
     let row = custom.next().unwrap();
     assert!(std::ptr::eq(row[0], &sites[1]));
     assert!(custom.next().is_none());
+}
+
+#[test]
+fn neighbor_leaf_pairs_borrow_in_cartesian_order_without_index_bounds() {
+    struct Opaque;
+    let factors = [H::factor(Opaque), H::factor(Opaque)];
+    for boundary in [Open, Periodic] {
+        let chain = Chain::new(2, boundary);
+        let mapper = SiteMapper::new(&chain, &factors).unwrap();
+        let mut pairs = mapper.nearest_neighbor_leaf_pairs();
+        let (a, b) = pairs.next().unwrap();
+        assert!(std::ptr::eq(a, &factors[0]));
+        assert!(std::ptr::eq(b, &factors[1]));
+        assert!(pairs.next().is_none());
+    }
+    let sites = [H::factor(Opaque), H::unit(), H::factor(Opaque)];
+    let chain = Chain::new(3, Open);
+    let mapper = SiteMapper::new(&chain, &sites).unwrap();
+    assert_eq!(mapper.nearest_neighbor_leaf_pairs().count(), 0);
 }

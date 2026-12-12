@@ -36,7 +36,7 @@ pub enum NormalizationError {
     #[error("state has zero norm")]
     ZeroNorm,
     /// Placement, binding or contraction failed.
-    #[error(transparent)]
+    #[error("{0}")]
     Expression(#[from] ExpressionError),
 }
 

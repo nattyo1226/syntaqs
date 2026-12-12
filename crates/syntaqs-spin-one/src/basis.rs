@@ -30,17 +30,17 @@ pub struct CartesianBasis;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LadderBasis;
 
+impl SzBasis {
+    const MEMBERS: [S; 3] = [S::Plus, S::Zero, S::Minus];
+}
+
 impl BasisElements<S> for SzBasis {
     fn index(&self, primitive: &S) -> Option<usize> {
-        Some(match primitive {
-            S::Plus => 0,
-            S::Zero => 1,
-            S::Minus => 2,
-        })
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<S> {
-        [S::Plus, S::Zero, S::Minus].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -50,26 +50,20 @@ impl<C: One> Basis<S, C> for SzBasis {
     }
 }
 
+impl CartesianBasis {
+    const MEMBERS: [O; 9] = {
+        use O::*;
+        [I, Sx, Sy, Sz, Dxy, Q0, Qxy, Qyz, Qzx]
+    };
+}
+
 impl BasisElements<O> for CartesianBasis {
     fn index(&self, primitive: &O) -> Option<usize> {
-        use O::*;
-        match primitive {
-            I => Some(0),
-            Sx => Some(1),
-            Sy => Some(2),
-            Sz => Some(3),
-            Dxy => Some(4),
-            Q0 => Some(5),
-            Qxy => Some(6),
-            Qyz => Some(7),
-            Qzx => Some(8),
-            Sp | Sm | Q1p | Q1m | Q2p | Q2m => None,
-        }
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<O> {
-        use O::*;
-        [I, Sx, Sy, Sz, Dxy, Q0, Qxy, Qyz, Qzx].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -77,38 +71,33 @@ impl<C: One + Neg<Output = C> + ImaginaryUnit> Basis<O, C> for CartesianBasis {
     fn expand_indices(&self, primitive: &O) -> LinearCombination<usize, C> {
         use LinearCombination as Lc;
         use O::*;
+        let slot = |member| self.index(&member).expect("basis member");
         match primitive {
-            Sp => Lc::primitive(1) + Lc::term(imaginary(C::one()), 2),
-            Sm => Lc::primitive(1) + Lc::term(imaginary(-C::one()), 2),
-            Q1p => Lc::primitive(8) + Lc::term(imaginary(C::one()), 7),
-            Q1m => Lc::primitive(8) + Lc::term(imaginary(-C::one()), 7),
-            Q2p => Lc::primitive(4) + Lc::term(imaginary(C::one()), 6),
-            Q2m => Lc::primitive(4) + Lc::term(imaginary(-C::one()), 6),
-            _ => Lc::primitive(self.index(primitive).expect("basis primitive")),
+            Sp => Lc::primitive(slot(Sx)) + Lc::term(imaginary(C::one()), slot(Sy)),
+            Sm => Lc::primitive(slot(Sx)) + Lc::term(imaginary(-C::one()), slot(Sy)),
+            Q1p => Lc::primitive(slot(Qzx)) + Lc::term(imaginary(C::one()), slot(Qyz)),
+            Q1m => Lc::primitive(slot(Qzx)) + Lc::term(imaginary(-C::one()), slot(Qyz)),
+            Q2p => Lc::primitive(slot(Dxy)) + Lc::term(imaginary(C::one()), slot(Qxy)),
+            Q2m => Lc::primitive(slot(Dxy)) + Lc::term(imaginary(-C::one()), slot(Qxy)),
+            _ => Lc::primitive(slot(*primitive)),
         }
     }
 }
 
+impl LadderBasis {
+    const MEMBERS: [O; 9] = {
+        use O::*;
+        [I, Sp, Sm, Sz, Q0, Q1p, Q1m, Q2p, Q2m]
+    };
+}
+
 impl BasisElements<O> for LadderBasis {
     fn index(&self, primitive: &O) -> Option<usize> {
-        use O::*;
-        match primitive {
-            I => Some(0),
-            Sp => Some(1),
-            Sm => Some(2),
-            Sz => Some(3),
-            Q0 => Some(4),
-            Q1p => Some(5),
-            Q1m => Some(6),
-            Q2p => Some(7),
-            Q2m => Some(8),
-            Sx | Sy | Dxy | Qxy | Qyz | Qzx => None,
-        }
+        Self::MEMBERS.iter().position(|member| member == primitive)
     }
 
     fn element(&self, index: usize) -> Option<O> {
-        use O::*;
-        [I, Sp, Sm, Sz, Q0, Q1p, Q1m, Q2p, Q2m].get(index).copied()
+        Self::MEMBERS.get(index).copied()
     }
 }
 
@@ -119,14 +108,23 @@ where
     fn expand_indices(&self, primitive: &O) -> LinearCombination<usize, C> {
         use LinearCombination as Lc;
         use O::*;
+        let slot = |member| self.index(&member).expect("basis member");
         match primitive {
-            Sx => Lc::term(half(), 1) + Lc::term(half(), 2),
-            Sy => Lc::term(imaginary(-half::<C>()), 1) + Lc::term(imaginary(half()), 2),
-            Qzx => Lc::term(half(), 5) + Lc::term(half(), 6),
-            Qyz => Lc::term(imaginary(-half::<C>()), 5) + Lc::term(imaginary(half()), 6),
-            Dxy => Lc::term(half(), 7) + Lc::term(half(), 8),
-            Qxy => Lc::term(imaginary(-half::<C>()), 7) + Lc::term(imaginary(half()), 8),
-            _ => Lc::primitive(self.index(primitive).expect("basis primitive")),
+            Sx => Lc::term(half(), slot(Sp)) + Lc::term(half(), slot(Sm)),
+            Sy => {
+                Lc::term(imaginary(-half::<C>()), slot(Sp)) + Lc::term(imaginary(half()), slot(Sm))
+            }
+            Qzx => Lc::term(half(), slot(Q1p)) + Lc::term(half(), slot(Q1m)),
+            Qyz => {
+                Lc::term(imaginary(-half::<C>()), slot(Q1p))
+                    + Lc::term(imaginary(half()), slot(Q1m))
+            }
+            Dxy => Lc::term(half(), slot(Q2p)) + Lc::term(half(), slot(Q2m)),
+            Qxy => {
+                Lc::term(imaginary(-half::<C>()), slot(Q2p))
+                    + Lc::term(imaginary(half()), slot(Q2m))
+            }
+            _ => Lc::primitive(slot(*primitive)),
         }
     }
 }

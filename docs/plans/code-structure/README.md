@@ -19,15 +19,15 @@ now passes the original regression cases with scaled composite contractions.
 [Phase 2](phase-2/README.md) covers ARCH-01, ARCH-05, ARCH-06, PERF-07 and PERF-08.
 [Phase 3](phase-3/README.md) covers ARCH-03, PERF-05 and PERF-06.
 [Phase 4](phase-4/README.md) covers PERF-04, ARCH-04 and ARCH-07, including
-the change to `MatrixMetadata::layout()`. All P1 and P2 items are complete.
+the change to `MatrixMetadata::layout()`.
+[Phase 5](phase-5/README.md) covers BUG-03 and ARCH-08 through ARCH-11.
 
 ## Priorities
 
 P1 indicates a silent wrong decision or severe resource growth from compact
 inputs. P2 indicates a bounded failure or a material design or cost issue.
 P3 indicates a localized diagnostic or maintenance change. Each item links
-to source locations and evidence. Unchecked boxes in the reports describe
-proposed changes and regression checks.
+to source locations and evidence. The phase reports record changes and regression checks.
 
 | Priority | Item | Owner | Outcome to verify |
 | --- | --- | --- | --- |
@@ -96,6 +96,6 @@ defect was identified in basic index issuance or chain boundary enumeration.
 - [x] Check findings against tests, call paths and isolated reproductions.
 - [x] Prioritize the work and verify the references and document scope.
 
-The review is complete. Each proposed item remains open until its change
-is accepted and its checks pass. This directory is working material and
-does not change the project's specifications.
+All 23 findings have been addressed and verified. The phase reports
+record the checks and measurement limits. The design documents own
+the current contracts.

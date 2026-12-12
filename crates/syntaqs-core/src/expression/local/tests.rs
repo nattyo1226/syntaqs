@@ -134,7 +134,13 @@ fn construction_shares_without_numeric_or_clone_bounds() {
         s.operand.root.as_ref().unwrap()
     ));
     let pending = state.act(&op);
-    assert!(pending.has_action);
+    let StateNode::Act(action) = pending.node() else {
+        panic!("delayed action")
+    };
+    assert!(Arc::ptr_eq(
+        action.state.root.as_ref().unwrap(),
+        state.root.as_ref().unwrap()
+    ));
     assert_eq!(counts.actions.get(), 0);
     let op_clone = op.clone();
     let product = &op * &op_clone;
@@ -276,8 +282,8 @@ fn action_order_no_product_and_immutable_reusable_results() {
     let result = chain.evaluate();
     assert_eq!(coefficients(&result), vec![(6, Complex::new(1.0, 0.0))]);
     assert_eq!(counts.actions.get(), 3);
-    assert!(chain.has_action);
-    assert!(!result.has_action);
+    assert_eq!(coefficients(&result.evaluate()), coefficients(&result));
+    assert_eq!(counts.actions.get(), 3);
     assert_eq!(
         coefficients(&state.act(&product).evaluate()),
         coefficients(&result)
@@ -310,7 +316,6 @@ fn ordered_zero_and_duplicate_terms_are_collected_during_evaluation() {
         .evaluate();
     assert!(coefficients(&zero).is_empty());
     assert_eq!(counts.actions.get(), 1);
-    assert!(!zero.has_action);
 }
 
 #[test]
@@ -439,7 +444,6 @@ fn delayed_evaluation_needs_no_coefficient_equality() {
     };
     assert_eq!(s.coefficient.0, 2);
     assert!(matches!(s.operand.node(), StateNode::Primitive(_)));
-    assert!(!result.has_action);
 }
 
 #[test]

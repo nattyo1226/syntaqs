@@ -69,9 +69,9 @@ The total is `2^(N+1) − 4` primitive products for N ≥ 2.
 
 ## [P1] PERF-03 Validate each shared operator node once per space
 
-[Operator::validate](../../../crates/syntaqs-core/src/expression/composite.rs#L564-L583)
+[Operator::validate](../../../crates/syntaqs-core/src/expression/composite.rs#L554-L573)
 previously pushed every child reference. Two references to the same immutable node
-scheduled its entire subtree twice. [Binding](../../../crates/syntaqs-core/src/expression/composite.rs#L540-L548),
+scheduled its entire subtree twice. [Binding](../../../crates/syntaqs-core/src/expression/composite.rs#L530-L538),
 [trace and HS](../../../crates/syntaqs-core/src/evaluate/trace.rs#L94-L157)
 and [basis queries](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L294-L318)
 could all incur the cost before doing arithmetic.
@@ -85,7 +85,7 @@ one distinct sum to the graph.
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | ID comparisons in one bind | 4 | 64 | 1,024 | 16,384 | 262,144 |
 
-- [x] [Validation](../../../crates/syntaqs-core/src/expression/composite.rs#L564-L590)
+- [x] [Validation](../../../crates/syntaqs-core/src/expression/composite.rs#L554-L580)
   records shared nodes by address within one space check. Uniquely owned
   nodes need no set entry.
 - [x] The [binding regression](../../../crates/syntaqs-core/src/expression/composite/tests.rs#L1070)

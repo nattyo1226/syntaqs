@@ -27,7 +27,7 @@ Duplicate indices are `ModelError::Space(SpaceError::DuplicateIndex)`.
 Placement and binding errors use `ModelError::Expression`. The original errors
 remain available as sources. Indices require `Ord`.
 
-XYZ constructs `−Σ_(i,j) Σ_(a∈Li,b∈Lj) (Jx Sx_a Sx_b + Jy Sy_a Sy_b + Jz Sz_a Sz_b)`, using NearestNeighbors and all leaves_cartesian pairs between sites. Li is the leaf set of site i. There are no within-site terms. Heisenberg sets all couplings to J; positive J is ferromagnetic. No positional zip is implicitly chosen.
+XYZ constructs `−Σ_(i,j) Σ_(a∈Li,b∈Lj) (Jx Sx_a Sx_b + Jy Sy_a Sy_b + Jz Sz_a Sz_b)`, using the validated mapper’s `nearest_neighbor_leaf_pairs()` for all pairs between adjacent sites. Li is the leaf set of site i. There are no within-site terms. Heisenberg sets all couplings to J; positive J is ferromagnetic. No positional zip is implicitly chosen.
 
 XYZ/Heisenberg bind to the tensor of input site handles in sequence order, sharing local grouping and retaining sites absent from interactions. They do not preserve an independently existing ambient root, upper grouping, or different factor order.
 

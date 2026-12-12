@@ -38,8 +38,6 @@ use crate::{ExpressionError, Identity, Term};
 #[derive(Debug)]
 pub struct LocalState<S, O, C> {
     pub(crate) root: Option<Arc<StateNode<S, O, C>>>,
-    // Records action presence only, not whether state terms are collected.
-    pub(crate) has_action: bool,
 }
 
 /// A shared local operator over primitive O and coefficient C.
@@ -79,7 +77,6 @@ impl<S, O, C> Clone for LocalState<S, O, C> {
     fn clone(&self) -> Self {
         Self {
             root: self.root.clone(),
-            has_action: self.has_action,
         }
     }
 }
@@ -92,19 +89,9 @@ impl<O, C> Clone for LocalOperator<O, C> {
 }
 
 impl<S, O, C> LocalState<S, O, C> {
-    pub(crate) fn has_pending_action(&self) -> bool {
-        self.has_action
-    }
     pub(crate) fn new(node: StateNode<S, O, C>) -> Self {
-        let has_action = match &node {
-            StateNode::Primitive(_) => false,
-            StateNode::Scale(s) => s.operand.has_action,
-            StateNode::Sum(s) => s.iter().any(|s| s.has_action),
-            StateNode::Act(_) => true,
-        };
         Self {
             root: Some(Arc::new(node)),
-            has_action,
         }
     }
     pub(crate) fn node(&self) -> &StateNode<S, O, C> {

@@ -267,3 +267,34 @@ fn composite_binding_errors_precede_zero_norm_and_explicit_space_overrides_bindi
         .unwrap();
     assert_eq!(state.normalized_expectation_in(&op, &a), Ok(1.));
 }
+
+#[test]
+fn normalization_preserves_expression_sources_and_messages() {
+    use std::error::Error;
+    use syntaqs_core::expression::error::ExpressionError;
+
+    let a = HilbertSpace::factor(0);
+    let b = HilbertSpace::factor(1);
+    let state = LocalState::<Primitive, Primitive, f64>::primitive(Primitive)
+        .at(&a)
+        .unwrap();
+    let op = LocalOperator::primitive(Primitive).at(&b).unwrap();
+    for (operator, expected) in [
+        (op.clone(), ExpressionError::MissingIndex),
+        (
+            op.bind(&a.tensor(&b).unwrap()).unwrap(),
+            ExpressionError::IncompatibleSpaces,
+        ),
+    ] {
+        let error = state.normalized_expectation(&operator).unwrap_err();
+        assert_eq!(error, NormalizationError::Expression(expected));
+        assert_eq!(error.to_string(), expected.to_string());
+        assert_eq!(
+            error
+                .source()
+                .and_then(|e| e.downcast_ref::<ExpressionError>()),
+            Some(&expected)
+        );
+    }
+    assert!(NormalizationError::ZeroNorm.source().is_none());
+}
