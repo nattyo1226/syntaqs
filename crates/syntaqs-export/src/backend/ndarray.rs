@@ -49,6 +49,10 @@ impl<'b, S, B, C, H> Export<Exported<Array2<C>, MatrixMetadata<'b, S, B, H>>>
 }
 
 impl<C: Zero> VectorStorage<C> for Array1<C> {
+    fn validate_dimension(dimension: usize) -> Result<(), ExportError> {
+        Vec::<C>::validate_dimension(dimension)
+    }
+
     fn build(
         dimension: usize,
         entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,

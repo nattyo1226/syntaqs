@@ -5,6 +5,10 @@ use crate::ExportError;
 use num_traits::Zero;
 
 impl<C: Zero> VectorStorage<C> for Vec<C> {
+    fn validate_dimension(dimension: usize) -> Result<(), ExportError> {
+        super::validate_length::<C>(dimension)
+    }
+
     fn build(
         dimension: usize,
         entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,

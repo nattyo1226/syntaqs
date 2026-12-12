@@ -1,6 +1,6 @@
 //! Placed states and operators on ordinary and graded tensor spaces.
 
-use alloc::{sync::Arc, vec::Vec};
+use alloc::{collections::BTreeSet, sync::Arc, vec::Vec};
 
 use super::parts::{AdjointExpr, Operands, ScaleExpr};
 use crate::{ExpressionError, HilbertSpace, Identity, LocalOperator, LocalState};
@@ -563,8 +563,15 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     }
     pub(crate) fn validate(&self, space: &HilbertSpace<I>) -> Result<(), ExpressionError> {
         let mut pending = alloc::vec![&self.expression];
+        // Only nodes with multiple incoming handles can be reached twice.
+        // The borrowed expression keeps their addresses live for this space check.
+        let mut visited = BTreeSet::new();
         while let Some(op) = pending.pop() {
-            match op.node() {
+            let root = op.root.as_ref().expect("live operator syntax");
+            if Arc::strong_count(root) > 1 && !visited.insert(Arc::as_ptr(root)) {
+                continue;
+            }
+            match root.as_ref() {
                 OpNode::Local(_, factor) => {
                     let index = factor.factor_index().expect("placed factor");
                     if space.factor_position(index).is_none() {

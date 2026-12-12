@@ -9,11 +9,11 @@ the loops and data structures.
 
 ## [P1] PERF-01 Reject impossible vector shapes before expansion
 
-[Composite vector export](../../../crates/syntaqs-export/src/vector/export.rs#L89-L98)
-first calls `State::coordinates`. The [tensor traversal](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L36-L84)
-can insert every digit tuple into a tree before [coordinate export](../../../crates/syntaqs-export/src/vector/export.rs#L13-L28)
-checks the axis length and [dense storage](../../../crates/syntaqs-export/src/backend/vec.rs#L7-L19)
-checks the byte size. For N spin-half factors in `Up + Down`, this means
+At the reviewed revision, [composite vector export](../../../crates/syntaqs-export/src/vector/export.rs#L90-L99)
+first called `State::coordinates`. The [tensor traversal](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L36-L84)
+could insert every digit tuple into a tree before [coordinate export](../../../crates/syntaqs-export/src/vector/export.rs#L13-L28)
+checked the axis length and [dense storage](../../../crates/syntaqs-export/src/backend/vec.rs#L7-L19)
+checked the byte size. For N spin-half factors in `Up + Down`, this meant
 `2^N` entries with N digits each before a predictable error. The existing
 [overflow test](../../../crates/syntaqs-export/tests/contracts.rs#L251-L269)
 uses a zero state, which creates no such entries.
@@ -32,14 +32,13 @@ For 64 factors, putting `Up + Down` on the first 0, 4, 8 or 12 sites and
 respectively before the same `Dimension` error. Full-support memory cost is
 a deduction. The review limited the largest expansion to 4,096 entries.
 
-- [ ] Check the axis dimension at the expression-to-container boundary.
-  Give dense backends a byte-layout check before expansion, keeping sparse
-  storage checks proportional to its own representation. Specify error
-  precedence for a simultaneously invalid basis. Keep [core sparse coordinates](../../design/basis.md#72-coordinate-interpretation-and-indices)
-  available even when the global dimension overflows.
-- [ ] Count basis calls for the impossible shapes and require zero
-  expansions. Keep the 59-site sparse control, empty space, and a representable
-  invalid-basis case. Test Vec, ndarray and sprs independently.
+- [x] Validate the destination before expansion. [Vector export](../../../crates/syntaqs-export/src/vector/export.rs#L66-L95)
+  checks the axis and delegates storage limits to the backend. The
+  [export contract](../../design/export.md#5-errors-and-allocation) specifies
+  error precedence.
+- [x] The [counting basis test](../../../crates/syntaqs-export/tests/contracts.rs#L397)
+  checks zero expansions for impossible destinations, a representable
+  invalid-basis case and a sparse vector whose dense layout overflows.
 
 ## [P1] PERF-02 Collect local products between multiplications
 
@@ -76,11 +75,11 @@ The total is `2^(N+1) − 4` primitive products for N ≥ 2.
 ## [P1] PERF-03 Validate each shared operator node once per space
 
 [Operator::validate](../../../crates/syntaqs-core/src/expression/composite.rs#L564-L583)
-pushes every child reference. Two references to the same immutable node
-schedule its entire subtree twice. [Binding](../../../crates/syntaqs-core/src/expression/composite.rs#L540-L548),
+previously pushed every child reference. Two references to the same immutable node
+scheduled its entire subtree twice. [Binding](../../../crates/syntaqs-core/src/expression/composite.rs#L540-L548),
 [trace and HS](../../../crates/syntaqs-core/src/evaluate/trace.rs#L131-L159)
 and [basis queries](../../../crates/syntaqs-core/src/basis/expansion/composite.rs#L294-L318)
-can all incur the cost before doing arithmetic.
+could all incur the cost before doing arithmetic.
 
 Start with `A = Sx[a] + Sy[b]` on two different factors. Repeat
 `A = (&A + &A)?` using the same handle twice, reset an `Ord::cmp` counter
@@ -91,16 +90,17 @@ one distinct sum to the graph.
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | ID comparisons in one bind | 4 | 64 | 1,024 | 16,384 | 262,144 |
 
-- [ ] Track visited syntax nodes within each validation against one
-  ambient space. A bounded initial walk can keep small unshared inputs cheap,
-  as in [grouping](../../../crates/syntaqs-core/src/expression/group.rs#L119-L147).
-  The later [block evaluator](../../../crates/syntaqs-core/src/evaluate/operator.rs#L195-L262)
-  also schedules repeated branches. Measure that separately. Reusing arithmetic
-  would have to account for adjoint orientation and summand multiplicity.
-- [ ] Bound comparisons by distinct nodes and edges on the shared case.
-  Bind the same expression to a space missing `b`, including under a zero scale,
-  and require `MissingIndex`. Compare with a flat unshared sum. No validation
-  result may leak across ambient spaces.
+- [x] [Validation](../../../crates/syntaqs-core/src/expression/composite.rs#L564-L590)
+  records shared nodes by address within one space check. Uniquely owned
+  nodes need no set entry.
+- [x] The [binding regression](../../../crates/syntaqs-core/src/expression/composite/tests.rs#L1070)
+  reduced the 16-doubling case from 262,144 comparisons to the two-leaf
+  baseline of four. It also checks an unshared sum and rebinding under
+  zero scale to a space missing a factor.
+
+The [arithmetic evaluator](../../../crates/syntaqs-core/src/evaluate/operator.rs#L195-L262)
+still processes repeated branches. Reusing arithmetic would also have
+to account for adjoint orientation and summand multiplicity.
 
 ## [P2] PERF-04 Skip shared empty subspaces in leaf queries
 

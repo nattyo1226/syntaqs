@@ -159,6 +159,13 @@ For nonorthonormal bases, matrix columns still come from action-result expansion
 
 `ExportError` retains existing basis, space, and dimension errors as sources. It additionally distinguishes element-count, byte-count, and compressed-array-length overflow; failure of allocations performed by export; and invalid backend shapes or compressed structures. Checked constructors supply backend errors.
 
+State-vector export checks the axis dimension before evaluating the state
+or calling basis expansion rules. Vec and ndarray also check the dense
+byte layout at this point. An impossible destination therefore takes
+precedence over an invalid basis rule. Sparse vectors require a representable
+axis and check storage for the actual entries. These preflight checks do
+not allocate the output buffer or limit standalone sparse coordinate queries.
+
 Dense output checks `nrows * ncols` and storable size before allocation; sparse output checks required array lengths. Major Vec allocations use `try_reserve` variants. Recovery from all out-of-memory conditions, including those within core evaluators and backends, is not guaranteed.
 
 Export validates sizes required by numerical containers at its boundary, while

@@ -5,6 +5,11 @@ use crate::{
 use sprs::{CsMat, CsVec};
 
 impl<C> VectorStorage<C> for CsVec<C> {
+    fn validate_dimension(_: usize) -> Result<(), ExportError> {
+        // Only the stored entries need allocation.
+        Ok(())
+    }
+
     fn build(
         dimension: usize,
         entries: impl ExactSizeIterator<Item = Result<(usize, C), ExportError>>,

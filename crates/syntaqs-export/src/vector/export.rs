@@ -5,9 +5,9 @@ use crate::{
 use num_traits::{One, Zero};
 use std::{marker::PhantomData, ops::Mul};
 use syntaqs_core::{
-    algebra::Act, algebra::Adjoint, basis::Basis, basis::Coordinates, coefficient::Conjugate,
-    expression::composite::State, expression::local::LocalState, space::Dimension,
-    space::HilbertSpace,
+    algebra::Act, algebra::Adjoint, basis::Basis, basis::BasisError, basis::Coordinates,
+    coefficient::Conjugate, expression::composite::State, expression::local::LocalState,
+    space::Dimension, space::HilbertSpace,
 };
 
 impl<'b, B, C, H: Clone, D: VectorStorage<C>> Export<Exported<D, VectorMetadata<'b, B, H>>>
@@ -66,6 +66,7 @@ where
         self,
         basis: &'b B,
     ) -> Result<Exported<D, VectorMetadata<'b, B, (), S>>, ExportError> {
+        D::validate_dimension(S::dim().map_err(BasisError::from)?.get())?;
         let result: Exported<D, _> = self.coordinates(basis)?.export(())?;
         Ok(Exported {
             data: result.data,
@@ -90,6 +91,7 @@ where
         self,
         basis: &'b B,
     ) -> Result<Exported<D, VectorMetadata<'b, B, HilbertSpace<I>, S>>, ExportError> {
+        D::validate_dimension(self.space().dim::<S>()?)?;
         let result: Exported<D, _> = self.coordinates(basis)?.export(())?;
         Ok(Exported {
             data: result.data,
