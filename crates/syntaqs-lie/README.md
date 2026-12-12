@@ -6,8 +6,8 @@ operator expressions.
 
 The analysis uses the real span of Hermitian operators and the normalized
 Hilbert–Schmidt metric. It works directly on shared core expressions, without a
-state basis or physical action matrices. The crate uses std and complex f32/f64
-coefficients; the application supplies native BLAS/LAPACK linkage.
+state basis or physical action matrices. The crate uses `std` and complex
+`f32`/`f64` coefficients; the application supplies native BLAS/LAPACK linkage.
 
 For a release, follow the [version-tagged installation guide](../../docs/installation.md)
 and use documentation at the chosen tag. This README describes current-checkout APIs.
@@ -39,7 +39,7 @@ contract for precise preconditions and result conventions:
 | Full adjoint commutant and center | [Invariant subspaces](../../docs/design/lie.md#6-adjoint-commutant-and-center) |
 | Sampling, validation, and complete simple-ideal splitting | [Decomposition](../../docs/design/lie.md#7-complete-center-and-simple-ideal-decomposition) |
 
-Numerical validity is relative to explicit settings. Some nonorthonormal
+Numerical validity is relative to explicit settings. Some non-orthonormal
 expressions need caller-selected residual overrides because of cancellation.
 Primitive `PartialEq` supports exact term collection; small nonzero coefficients
 are retained. Sampling reproducibility is limited to the same numerical
@@ -61,15 +61,19 @@ Retain that provider in the application binary with:
 extern crate blas_src as _;
 ```
 
-The system implementation must be discoverable through pkg-config and the linker
-search paths. syntaqs-lie enables ndarray BLAS and uses ndarray-linalg without
-provider features; its provider-neutral blas-src dependency leaves selection to
-the application. It exposes no provider-selection features of its own.
+The system implementation must be discoverable through `pkg-config` and the
+linker search paths. `syntaqs-lie` enables `ndarray` BLAS and uses
+`ndarray-linalg` without provider features; its provider-neutral `blas-src`
+dependency leaves selection to the application. It exposes no provider-selection
+features of its own.
+
+## Integration and references
 
 Workspace tests and examples select system OpenBLAS through the internal
 [blas-provider package](../../support/blas-provider/README.md); it is not a
-production library dependency. Provide system OpenBLAS, including LAPACK, and
-pkg-config when running them. The
+production library dependency. Running workspace tests and examples requires
+system OpenBLAS (including LAPACK) and `pkg-config`. The
 [downstream fixture](../../tests/fixtures/lie-blas/Cargo.toml) demonstrates
-application-owned provider selection. Workspace commands, CI coverage, and
-verification limits belong to the [verification guide](../../docs/design/verification.md).
+application-owned provider selection. See the
+[verification guide](../../docs/design/verification.md) for workspace commands,
+CI coverage, and verification limits.

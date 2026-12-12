@@ -10,8 +10,8 @@ tag's documentation; the example below describes the current checkout.
 
 ## Normalizing a state
 
-Import `Normalize` and `Norm` from `norm`. This example uses a local spin-half
-state with norm 2 and returns a unit-norm expression:
+Import `Normalize` and `Norm` from `syntaqs_normalize::norm`. This example uses
+a local spin-1/2 state with norm 2 and returns a unit-norm expression:
 
 ```rust
 use num_complex::Complex;
@@ -32,7 +32,7 @@ input unchanged. An exactly zero self-inner-product produces
 
 ## Choosing an operation
 
-| Extension trait | Operation | Import module |
+| Extension trait | Operation | Module (`syntaqs_normalize::`) |
 | --- | --- | --- |
 | `Norm` | `sqrt(Re(<psi | psi>))` | `norm` |
 | `Normalize` | Unit-norm state | `norm` |
@@ -41,13 +41,13 @@ input unchanged. An exactly zero self-inner-product produces
 
 The prelude also provides the extension traits. `NormalizationError` is defined
 at the crate root. Squared norms, ordinary expectations, inner products, and
-scalar division remain in core.
-
-This crate uses std. Norms and normalization require `Float` on the associated
-real type. Normalized expectations require division and need neither square
-roots nor real-part extraction.
+scalar division remain in `syntaqs-core`.
 
 ## Integration and references
+
+`syntaqs-normalize` uses `std`. Norms and normalization require `Float` on the
+associated real type. Normalized expectations require division and need neither
+square roots nor real-part extraction.
 
 See the [API overview](src/lib.rs), [normalization contract](../../docs/design/normalization.md),
 and [Heisenberg example](../../examples/src/bin/heisenberg.rs).

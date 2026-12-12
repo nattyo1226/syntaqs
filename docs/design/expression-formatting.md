@@ -1,11 +1,12 @@
 # Expression-tree formatting
 
-Last updated: 2026-11-17
+Updated: 2026-12-12
 
-Display renders a retained expression as a mathematical formula; alternate
-Display adds structural line breaks. Debug exposes stored structure, spaces,
-and full identifiers. Formatting borrows syntax without evaluating it, so the
-choice affects presentation rather than mathematical meaning.
+`Display` renders a retained expression as a mathematical formula; alternate
+`Display` (`{:#}`) adds structural line breaks. `Debug` exposes stored
+structure, spaces, and full identifiers. Formatting borrows syntax without
+evaluating it, so the choice affects presentation rather than mathematical
+meaning.
 
 The [formatting example](../../examples/src/bin/expression_formatting.rs) shows
 states and a four-site Hamiltonian. Public APIs are documented under
@@ -31,14 +32,14 @@ states and a four-site Hamiltonian. Public APIs are documented under
 - Formatting borrows the retained expression without evaluation, expansion, simplification, coefficient arithmetic, or term aggregation. Zero and unit coefficients, duplicate terms, and double adjoints remain visible.
 - Ordinary and graded expressions follow stored order without reordering, sign calculation, or parity-string insertion. Unbound operators can also be displayed.
 - Display shows only the formula. Debug exposes spaces, ambient spaces, and original grouping. Display strings are neither identity checks nor serialization formats.
-- Debug is also derived for internal shared syntax, nodes, retained-action types, and HilbertSpace. It includes bookkeeping fields and delegates to leaf Debug. Internal types need not be public, and Debug strings have no compatibility guarantee.
-- Debug fallback for types without Display, arbitrary label callbacks, and dedicated LaTeX or ASCII modes are outside this scope.
+- `Debug` is also derived for internal shared syntax, nodes, retained-action types, and `HilbertSpace`. It includes bookkeeping fields and delegates to leaf `Debug`. Internal types are private, and `Debug` output format has no stability guarantee.
+- `Debug` fallback for types without `Display`, arbitrary label callbacks, and dedicated LaTeX or ASCII modes are outside this scope.
 
 ## 2. Index
 
 ### 2.1. Standard concrete types
 
-[Index](index.md) defines construction, identity, and type capabilities of standard Id128 and Tag. Standalone Display outputs the full UUID or name; Debug also retains the full identifier. Truncation below applies only inside expression Display.
+[Index](index.md) defines construction, identity, and type capabilities of standard `Id128` and `Tag`. Standalone `Display` outputs the full UUID or name; `Debug` also retains the full identifier. Truncation below applies only inside expression `Display`.
 
 ### 2.2. Eight-character limit within expression trees
 
@@ -127,22 +128,27 @@ Parenthesized composite operands indent their contents. Simple parts of products
     up[c] >
 ```
 
-Coefficients, indices, and order match ordinary Display. alternate, width, and precision are not forwarded wholesale to leaves. width is not a wrap width; precision does not change coefficient precision or truncate expressions. There is no terminal-width detection or automatic wrapping.
+Coefficients, indices, and order match ordinary `Display`. The `Formatter`
+flags `#` (alternate), `width`, and `precision` are not forwarded wholesale to
+leaves: `width` is not a wrap width, and `precision` does not change
+coefficient precision or truncate expressions. There is no terminal-width
+detection or automatic wrapping.
 
 ## 4. Builtin primitives
 
-Each algebra crate's primitives provide Display and derive(Debug). Standalone labels are:
+Each concrete algebra crate's primitives (see [local algebras](local-structure.md))
+implement `Display` and `derive(Debug)`. Standalone labels are:
 
 | Type | Display |
 | --- | --- |
-| SpinHalfOperator | `I, Sx, Sy, Sz, Sp, Sm` |
-| SpinOneOperator | `I, Sx, Sy, Sz, Sp, Sm, Dxy, Q0, Qxy, Qyz, Qzx, Q1p, Q1m, Q2p, Q2m` |
-| FermionOperator | I → `I`, Annihilate → `a`, Create → `a†`, Number → `n`, Mx/My/Mz → `Mx`/`My`/`Mz` |
-| SpinHalfState | Up → `up`, Down → `down` |
-| SpinOneState | Plus → `+1`, Zero → `0`, Minus → `-1` |
-| FermionState | Empty → `0`, Occupied → `1` |
+| `SpinHalfOperator` | `I, Sx, Sy, Sz, Sp, Sm` |
+| `SpinOneOperator` | `I, Sx, Sy, Sz, Sp, Sm, Dxy, Q0, Qxy, Qyz, Qzx, Q1p, Q1m, Q2p, Q2m` |
+| `FermionOperator` | `I` → `I`, `Annihilate` → `a`, `Create` → `a†`, `Number` → `n`, `Mx`/`My`/`Mz` → `Mx`/`My`/`Mz` |
+| `SpinHalfState` | `Up` → `up`, `Down` → `down` |
+| `SpinOneState` | `Plus` → `+1`, `Zero` → `0`, `Minus` → `-1` |
+| `FermionState` | `Empty` → `0`, `Occupied` → `1` |
 
-SpinOneState::Zero and FermionState::Empty label physical states, whereas an
+`SpinOneState::Zero` and `FermionState::Empty` label physical states, whereas an
 empty sum represents the zero vector. Ket `|0>` therefore differs from `0`.
 These display labels do not alter normalization or physical coupling constants.
 
@@ -152,22 +158,17 @@ Formatting is contained in [syntaqs-core/src/expression/format.rs](../../crates/
 
 An iterative postorder traversal classifies tensors that can form a combined ket. A `BTreeMap` local to the display call records both positive and negative results, keyed by shared syntax-node addresses. Keys are neither dereferenced nor used for Index identity; I needs no Eq, Hash, or Ord. With U unique nodes and E edges, classification costs O((U + E) log(U + 1)) time and O(U) records. This avoids quadratic rescanning of deep mixed tensors for each ancestor.
 
-The display work stack and ket leaf traversal use space proportional to depth. Shared subexpressions appear at each occurrence, so output can exceed the shared-node count. No automatic truncation applies beyond indices; indentation in deep multiline output also contributes to output length. Core retains `no_std + alloc` and forbids unsafe, with no additional formatting dependencies.
+The display work stack and ket leaf traversal use space proportional to depth. Shared subexpressions appear at each occurrence, so output can exceed the shared-node count. No automatic truncation applies beyond indices; indentation in deep multiline output also contributes to output length.
 
-derive(Debug) is recursive and is not guaranteed to succeed on extremely deep trees. This differs from the depth robustness of Display and existing evaluation and destruction.
+`derive(Debug)` is recursive and is not guaranteed to succeed on extremely deep trees. This differs from the depth robustness of `Display` and iterative evaluation and destruction.
 
 ## 6. Verification
 
-| Concern | Checks |
-| --- | --- |
-| Basic syntax | Every node of all four expression types; zero, I, unit; zero, unit, and negative coefficients; duplicate terms; double adjoints; parentheses; noncommutative product and action order |
-| States and placement | Single, product, and nested tensors; propagation of indices into local sums, scaling, and actions; no expansion of complex factors |
-| Multiline output | Sum, ket, and parenthesis indentation; empty and single inputs; matching coefficients, indices, and order with ordinary Display |
-| Index | Lengths 0, 7, 8, and 9 or more; Unicode; multiple writes; Display ignoring precision; complete standalone and Debug output |
-| Standard concrete types | Tag equality, hash, Ord, Clone, and duplicate-placement rejection; Id128 Copy, 16-byte size, UUID formatting and generation |
-| Primitives | All variant labels and ket construction; ket 0 distinguished from the zero state |
-| Spaces and capabilities | Unbound, bound, spectator, ordinary / graded cases; non-Clone leaves; display-only types; existing construction without formatting capabilities; no evaluation-rule calls, preserving inputs and sharing |
-| Depth | Display at depth 20,000 on a small stack; no quadratic deep-tensor classification. Debug checks structure, space, and full indices at ordinary depths |
-| Output failure | Propagation of actual `fmt::Error` without formatting subsequent leaves |
+Formatting verification covers:
 
-Regression tests for syntax, bounds, errors, and depth are in [core formatting.rs](../../crates/syntaqs-core/tests/formatting.rs); standard indices are in [basic indices.rs](../../crates/syntaqs-basic/tests/indices.rs); primitive labels are in each builtin crate's `tests/formatting.rs`. Tests include display and destruction of local / composite syntax at depth 20,000 and classification of shared subexpressions. See [verification](verification.md) for methods and limits.
+- Syntax, precedence, parenthesization, and multiline `{:#}` indentation across all four expression types without triggering evaluation or altering shared inputs.
+- Eight-character Unicode index truncation inside expression `Display`, full standalone `Display`/`Debug` for `Id128` and `Tag`, and `fmt::Error` propagation.
+- Builtin primitive labels, including distinguishing physical `|0>` from the zero state `0`.
+- Minimal trait bounds (display-only, non-`Clone` leaves) and deep-tree formatting without stack overflow or quadratic tensor classification.
+
+Regression tests live in [core formatting.rs](../../crates/syntaqs-core/tests/formatting.rs), [basic indices.rs](../../crates/syntaqs-basic/tests/indices.rs), and each builtin algebra crate's `tests/formatting.rs`. See [verification](verification.md) for commands and limits.

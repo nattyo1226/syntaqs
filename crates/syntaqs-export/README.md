@@ -5,11 +5,12 @@ the basis, space, shape, and layout needed to interpret the numbers.
 
 Follow the [tagged installation and feature guide](../../docs/installation.md)
 and use the selected tag's documentation. The example below uses current APIs.
-This std crate depends on core for actions, basis enumeration, and coordinates.
+This `std` crate depends on [syntaqs-core](../syntaqs-core/README.md) for
+actions, basis enumeration, and coordinates.
 
 ## Exporting a state vector
 
-`Export` selects the output container through the result type. Vec output is
+`Export` selects the output container through the result type. `Vec` output is
 always available; this example exports the spin-up state in the spin-z basis:
 
 ```rust
@@ -22,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let vector: Exported<Vec<_>, _> = (&up).export(&SzBasis)?;
     assert_eq!(
         vector.data().as_slice(),
-        &[Complex::new(1.0, 0.0), Complex::new(0.0, 0.0),]
+        &[Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)]
     );
     Ok(())
 }
@@ -44,14 +45,14 @@ binding or an explicit ambient space.
 
 The default feature set is empty. Enable `ndarray` and `sprs` independently or
 together, and declare direct dependencies on container crates whose types you
-use. Owned Vec exports convert to ndarray without copying coefficient data;
-sprs output comes from sparse coordinates without a dense intermediate.
+use. Owned `Vec` exports convert to `ndarray` without copying coefficient data;
+`sprs` output comes from sparse coordinates without a dense intermediate.
 
-Matrix metadata reports the exported format through `storage()`. Import
-`Storage` and `Layout` from `syntaqs_export::matrix::metadata`. When migrating
-dense checks, replace `metadata.layout() == Layout::RowMajor` with
-`metadata.layout() == Some(Layout::RowMajor)`. For CSC matrices,
-`storage()` returns `Storage::Csc` and `layout()` returns `None`.
+Matrix metadata reports the exported format through `storage()` and `layout()`.
+Import `Storage` and `Layout` from `syntaqs_export::matrix::metadata`. For dense
+matrices, `storage()` returns `Storage::Dense(Layout::RowMajor)` and `layout()`
+returns `Some(Layout::RowMajor)`. For CSC matrices, `storage()` returns
+`Storage::Csc` and `layout()` returns `None`.
 
 Operator-basis coordinates are coefficient vectors. Action matrices instead
 contain columns obtained by applying the operator to state-basis elements.

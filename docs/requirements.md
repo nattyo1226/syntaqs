@@ -81,7 +81,7 @@ See [bases](design/basis.md) and [export](design/export.md).
 - Support multiple leaves, nesting, and empty spaces at sites; distinguish site order from the full space's factor order.
 - Use physical spin components with `Sx² + Sy² + Sz² = s(s+1) I` for both spin systems in units of ℏ.
 - Construct spin-1/2 XYZ and Heisenberg models; spin-1 XYZ, Heisenberg, and BLBQ models; and standard/symmetric fermionic Hubbard models as shared core expressions. Construct Neel states using expression building blocks.
-- Preserve the physical meaning of couplings by compensating for primitive normalization. Do not silently discard constant shifts.
+- Preserve the physical meaning of couplings directly in terms of physical spin operators. Do not silently discard constant shifts.
 - Specify boundary conventions for zero, one, and two sites, and validate assignments even without edges or nonzero couplings.
 
 See [geometry](design/geometry.md) and [models](design/models.md).
@@ -89,13 +89,13 @@ See [geometry](design/geometry.md) and [models](design/models.md).
 ### 3.6. Lie algebra analysis
 
 - Analyze the real span of an ordered, nonempty family of Hermitian local or
-  placed operator expressions under the fixed normalized Hilbert–Schmidt metric.
-  Do not require a state basis or physical action-matrix export.
+  placed operator expressions under the fixed normalized Hilbert–Schmidt metric,
+  without requiring a state basis or physical action-matrix export.
 - Construct compatible candidate families before mathematical validation. Report
   Hermiticity, independence, closure, residuals, and effective numerical settings;
   reject singular bases in operations requiring unique coordinates.
-- Support real projection/reconstruction in nonorthonormal families, ordinary
-  Lie brackets `-i(AB-BA)` including on graded spaces, and real basis changes.
+- Support real projection and reconstruction in non-orthonormal families, ordinary
+  Lie brackets `-i(AB - BA)` including on graded spaces, and real basis changes.
 - Retain structure constants, adjoint matrices, and the classical Killing form
   with their source family, context, precision, and coordinate conventions.
 - Compute the full real adjoint commutant and the full center with its orthogonal
@@ -105,11 +105,12 @@ See [geometry](design/geometry.md) and [models](design/models.md).
   simple ideals. Validate complete direct-sum span, ideal invariance, mutual
   commutation, and complete splitting; unresolved candidates must not become
   successful complete decompositions. Accept seeds and finite attempt budgets.
-- Preserve f32/f64 precision, explicit tolerance overrides, source-coordinate
+- Preserve `f32`/`f64` precision, explicit tolerance overrides, source-coordinate
   reconstruction, and exact-zero behavior. Numerical checks are relative to
   their recorded tolerances, with expression-cancellation limits documented.
-- Keep Lie analysis in its own std crate and leave native BLAS/LAPACK provider
-  selection to the application. Do not change core's dependency direction.
+- Keep Lie analysis in a separate `std` crate and leave native BLAS/LAPACK
+  provider selection to the application, without changing core's dependency
+  direction.
 
 General complex Lie algebras, superbrackets, custom inner products, physical
 centralizers, and automatic Lie closure generation are outside this scope.
@@ -120,7 +121,7 @@ See [Lie contracts](design/lie.md) and [native linkage](../crates/syntaqs-lie/RE
 - Support single- and double-precision complex coefficients without implicit precision mixing or promotion. Connect custom coefficients through the required capabilities.
 - Share immutable expressions and spaces; do not deep-copy entire operands when composing or cloning handles.
 - Do not require dense storage proportional to the full Hilbert-space dimension before explicit dense export. No general bound on expression growth or optimal complexity is guaranteed.
-- Traverse, evaluate, and destroy deep expressions/spaces without recursion proportional to depth. User-defined formatters and recursive Debug output have separate limitations.
+- Traverse, evaluate, and destroy deep expressions and spaces without recursion proportional to depth. User-defined formatters and recursive `Debug` output have separate limitations.
 - Keep the algebra core independent of geometry, randomness, concrete algebras, normalization, and numerical backends, maintaining `no_std + alloc`.
 - Target Rust 1.85 and edition 2024 without unsafe code.
 
@@ -138,16 +139,16 @@ algebraic and numerical computation:
 4. Compare algebraic results, independent small-system reference matrices, and
    numerical backends within explicit tolerances.
 
-For real coupling `g`, the spin-half Hamiltonian is `H=-g Σ⟨i,j⟩ S_i·S_j`. On an open chain of length L≥1, the Neel expectation is `g(L−1)/4`; it is zero for zero sites. Positive g is ferromagnetic.
+For real coupling `J`, the spin-1/2 Heisenberg Hamiltonian is `H = -J Σ⟨i,j⟩ S_i · S_j`. On an open chain of length `L >= 1`, the Neel expectation is `J(L - 1)/4`; it is zero for zero sites. Positive `J` is ferromagnetic.
 
 Lie acceptance also compares the complete public workflow with independent small
-matrices at both precisions, including nonorthonormal bases, graded brackets, full
+matrices at both precisions, including non-orthonormal bases, graded brackets, full
 centers and simple ideals, finite retry/exhaustion behavior, and application-owned
-BLAS/LAPACK linkage. Operator-only and large-spectator cases must not need a state
-basis, Dimension, or full physical matrices.
+BLAS/LAPACK linkage. Operator-only and large-spectator cases must not require a
+state basis, space-dimension queries, or full physical matrices.
 
 Additional acceptance coverage includes local rules, a custom finite-dimensional
-algebra, non-orthonormal bases, graded CAR and signs, basis round trips, spaces,
-bindings, errors, sharing, deep trees, and preservation of small coefficients.
-The [verification guide](design/verification.md) describes the shared checks;
-executed results belong in active plans.
+algebra, non-orthonormal bases, graded canonical anticommutation relations (CAR)
+and signs, basis round trips, spaces, bindings, errors, sharing, deep trees, and
+preservation of small coefficients. See [verification](design/verification.md)
+for the shared checks.
