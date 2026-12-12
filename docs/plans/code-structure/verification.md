@@ -131,3 +131,6 @@ local scales. The example produced the following output on both toolchains.
 75 0 0 true
 75 1 1 false
 ```
+
+After the [NUM-01 change](num-01/README.md) all four rows have squared
+norm 1, residual 1 and membership `false`.

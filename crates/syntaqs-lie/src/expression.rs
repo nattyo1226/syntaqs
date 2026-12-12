@@ -67,7 +67,7 @@ where
 impl<I, O, R> FamilyExpression for Operator<I, O, Complex<R>>
 where
     I: Ord,
-    R: Float + Scalar<Real = R> + Lapack,
+    R: Float + Scalar<Real = R> + Lapack + syntaqs_core::coefficient::binary_scale::BinaryScale,
     O: PartialEq
         + Identity
         + HomogeneousParity

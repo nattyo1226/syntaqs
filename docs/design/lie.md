@@ -25,7 +25,9 @@ Public analysis types are defined under `family`, `representation`, `invariant`,
 Primitives supply Product, Adjoint, Trace, Identity, and PartialEq; placed inputs
 also use core's parity traits and `I: Ord`. No Clone on primitives or indices,
 Dimension, state type, state basis, or physical matrix export is required.
-The metric is fixed normalized HS, `Tr(A†B)/D`.
+The metric is fixed normalized HS, `Tr(A†B)/D`. Placed operators use
+[scaled core contractions](numerics.md#4-composite-contraction-arithmetic)
+with `R: BinaryScale` for both supported precisions.
 
 `new(inputs)` rejects empty input and preserves order and original expression
 handles. Local context is `()`. For placed operators it selects the first

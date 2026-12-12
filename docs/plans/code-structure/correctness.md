@@ -2,6 +2,9 @@
 
 ## [P1] NUM-01 A unit-norm Pauli string can pass a false span check
 
+**Resolved for the reported cases.** The observations below are from the
+original review. See the [implementation and checks](num-01/README.md).
+
 On N distinct spin-half factors, compare
 `A = 2^N × ∏ Sx_j` with `B = ∏ (2 Sx_j)`. Both are the same traceless Pauli
 string. Since `Sx² = I/4`, the normalized Hilbert–Schmidt (HS) Gram matrix of `[A, B]` should
@@ -22,11 +25,11 @@ The [reproduction](verification.md#pauli-string-projection) needs no physical
 matrix or integer Hilbert-space dimension.
 
 [Block contraction](../../../crates/syntaqs-core/src/evaluate/operator/contraction.rs#L245-L273)
-multiplies N overlaps of 1/4 and stops when that running value rounds to
-zero. The outer coefficients enter only after this loop. At N = 75,
+previously multiplied N overlaps of 1/4 and stopped when the product rounded to
+zero. The outer coefficients entered only after this loop. At N = 75,
 2⁻¹⁵⁰ rounds to zero in f32 although both 2⁷⁵ and the final answer fit.
 [Projection](../../../crates/syntaqs-lie/src/family/projection.rs#L395-L424)
-then treats the computed zero as an exact span match. This differs from
+then treated the computed zero as an exact span match. This differs from
 [overflow during additive collection](../../future-work/evaluation-improvements.md#9-extreme-coefficients-in-composite-hilbertschmidt-products).
 There is no cancellation in this example.
 
@@ -40,17 +43,12 @@ leave rounding and special values to the coefficient type. The priority
 reflects a silent change in a scientific conclusion for finite inputs.
 The [HS contract](../../design/primitive-expression.md#41-dimension-normalized-hilbertschmidt-inner-products) allows floating-point range limitations.
 
-- [ ] Preserve scale through independent contractions. Compare a
-  scaled product accumulator for floating-point coefficients with the
-  existing generic path. Multiplying the two outer scales together up front
-  also overflows in this example. Keep the explicit precision, minimal custom
-  coefficient bounds, conjugation and genuine zero exits. Until addressed,
-  attach the factor of two to each primitive as in the
-  [Pauli example](../../../examples/src/bin/pauli_strings.rs#L95-L101).
-- [ ] Cover both sides of each transition, cross overlaps, the full
-  Gram matrix, projection onto identity and the scaled identity trace.
-  Retain [extreme-coefficient and large-spectator tests](../../../tests/tests/core_hs_inner_product.rs)
-  and [exact-zero stopping checks](../../../crates/syntaqs-core/src/evaluate/tests/stopping.rs).
+- [x] Retain the exponent through composite HS and trace contractions,
+  including the outer coefficients. Keep exact-zero short circuits and
+  preserve ordinary trace without division.
+- [x] Verify both precision boundaries, cross overlaps, the Gram matrix,
+  projection onto identity, the scaled identity trace, prepared complex
+  overlaps and combined blocks in the [regression suite](../../../tests/tests/scaled_contractions.rs).
 
 ## [P2] BUG-01 Successful basis changes can fail their own orthonormality check
 

@@ -29,6 +29,7 @@ fn reset() {
 // The low-level contraction fixture also exercises equality-free coefficients.
 #[derive(Clone)]
 struct Scalar<const COMPARABLE: bool = false>(f64);
+impl crate::coefficient::binary_scale::BinaryScale for Scalar<true> {}
 impl PartialEq for Scalar<true> {
     fn eq(&self, rhs: &Self) -> bool {
         self.0 == rhs.0

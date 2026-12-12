@@ -495,6 +495,12 @@ corresponding primitive call. Nonzero local contributions still accumulate in
 order. Primitive equality is not used to infer orthogonality: each visited
 primitive overlap comes from its InnerProduct rule.
 
+Composite operator trace and normalized HS use the
+[coefficient accumulator](numerics.md#4-composite-contraction-arithmetic).
+This covers primitive traces, normalized overlaps, product weights when
+joining blocks, sums within a component, spectator dimensions and the final
+outer scales. Exact-zero exits test the accumulator before conversion to C.
+
 Operator trace contracts each intrinsic block separately. It discards terms
 with any odd local factor in a graded space and applies `Tr(I)` at spectator
 positions. For normalized HS, overlapping supports on either side join into

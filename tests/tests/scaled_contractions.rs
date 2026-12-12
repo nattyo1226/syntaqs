@@ -63,6 +63,42 @@ macro_rules! precision_tests {
                 }
             }
 
+            #[test]
+            fn prepared_overlaps_keep_phases_and_outer_scales() {
+                let [outer, local] = pauli_strings($first_underflow);
+                let i = C::new(0., 1.);
+                let phased = outer.scaled(i);
+                let basis = [phased.clone(), local];
+                let mut overlap =
+                    Placed::prepare_hs_against_in(&basis, outer.space().unwrap()).unwrap();
+                assert_eq!(overlap(&outer).unwrap(), [-i, C::new(1., 0.)]);
+                assert_eq!(overlap(&phased).unwrap(), [C::new(1., 0.), i]);
+                assert_eq!(overlap(&Placed::zero()).unwrap(), [C::new(0., 0.); 2]);
+            }
+
+            #[test]
+            fn joined_blocks_keep_weights_until_the_final_contraction() {
+                let h = space(2);
+                // The XX and YY terms join two separate scaled X blocks.
+                // Their combined weight 2^MAX_EXP would overflow in R.
+                let factor = (2. as R).powi(R::MAX_EXP / 2);
+                let left = Spin::try_operator_product(
+                    h.leaves()
+                        .map(|f| Spin::operator(Op::Sx).scaled(factor).at(f)),
+                )
+                .unwrap();
+                let right = Spin::try_operator_sum(
+                    [Op::Sx, Op::Sy]
+                        .map(|axis| Spin::operator_product_from(h.leaves().map(|f| (axis, f)))),
+                )
+                .unwrap()
+                .scaled(R::MIN_POSITIVE);
+                // <XX, XX> = 1/16 and 2^MAX_EXP * MIN_POSITIVE = 4.
+                let expected = C::new(0.25, 0.);
+                assert_eq!(left.hs_inner_product_in(&right, &h).unwrap(), expected);
+                assert_eq!(right.hs_inner_product_in(&left, &h).unwrap(), expected);
+            }
+
             #[cfg(feature = "lie")]
             #[test]
             fn equivalent_pauli_strings_have_unit_gram_entries() {

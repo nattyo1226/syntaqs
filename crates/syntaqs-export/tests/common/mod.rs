@@ -5,7 +5,8 @@ use std::{fmt::Debug, ops::Neg};
 use syntaqs_spin_half::operator::SpinHalfOperator as Op;
 
 pub trait Real:
-    Num
+    syntaqs_core::coefficient::binary_scale::BinaryScale
+    + Num
     + NumAssign
     + Default
     + Send

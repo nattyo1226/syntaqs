@@ -4,7 +4,7 @@ use super::{local::OperatorEvaluator, operator::EvaluatedOperator};
 use crate::{
     Adjoint, Conjugate, Divide, ExpressionError, HilbertSpace, Identity, LocalOperator, Operator,
     Product, Trace,
-    coefficient::{add, multiply, zero},
+    coefficient::{accumulate::Accumulate, add, multiply, zero},
 };
 use core::ops::Neg;
 use num_traits::{One, Zero};
@@ -78,7 +78,7 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     /// Computes the ordinary full trace using the existing binding.
     pub fn trace(&self) -> Result<C, ExpressionError>
     where
-        C: Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity
@@ -93,7 +93,7 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     /// On a graded space, any odd local factor annihilates its tensor term.
     pub fn trace_in(&self, ambient: &HilbertSpace<I>) -> Result<C, ExpressionError>
     where
-        C: Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity
@@ -113,13 +113,8 @@ impl<I: Ord, O, C> Operator<I, O, C> {
     /// nonzero and support mathematical division.
     pub fn hs_inner_product(&self, rhs: &Self) -> Result<C, ExpressionError>
     where
-        C: Clone
-            + PartialEq
-            + Zero
-            + One
-            + Conjugate<Output = C>
-            + Neg<Output = C>
-            + Divide<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity
@@ -142,13 +137,8 @@ impl<I: Ord, O, C> Operator<I, O, C> {
         ambient: &HilbertSpace<I>,
     ) -> Result<C, ExpressionError>
     where
-        C: Clone
-            + PartialEq
-            + Zero
-            + One
-            + Conjugate<Output = C>
-            + Neg<Output = C>
-            + Divide<Output = C>,
+        C: Accumulate + Clone + PartialEq + Zero + One + Conjugate<Output = C> + Neg<Output = C>,
+        C::Accumulator: PartialEq + Divide<Output = C::Accumulator>,
         O: PartialEq
             + Identity
             + crate::HomogeneousParity

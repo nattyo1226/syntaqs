@@ -292,7 +292,7 @@ where
         Factored::from_block(sum.finish(&self.primitives))
     }
 
-    fn same_terms(&self, lhs: &[OperatorTerm<C>], rhs: &[OperatorTerm<C>]) -> bool {
+    fn same_terms<W: PartialEq>(&self, lhs: &[OperatorTerm<W>], rhs: &[OperatorTerm<W>]) -> bool {
         lhs == rhs
             && lhs.iter().all(|term| {
                 term.factors
@@ -444,7 +444,8 @@ where
 
         let mut sum = Sum::new();
         for part in parts {
-            for term in self.product_terms(part.coefficient, &part.blocks) {
+            for term in self.product_terms(part.coefficient, &part.blocks, core::convert::identity)
+            {
                 sum.add(term, &self.primitives);
             }
         }
@@ -612,14 +613,22 @@ where
     }
 
     pub(crate) fn terms(&self) -> impl Iterator<Item = OperatorTerm<C>> + '_ {
-        self.product_terms(self.product.coefficient.clone(), &self.product.blocks)
+        self.product_terms(
+            self.product.coefficient.clone(),
+            &self.product.blocks,
+            core::convert::identity,
+        )
     }
 
-    fn product_terms<'a, B: Borrow<Block<C>> + 'a>(
+    fn product_terms<'a, B: Borrow<Block<C>> + 'a, W>(
         &'a self,
-        coefficient: C,
+        coefficient: W,
         blocks: &'a [B],
-    ) -> impl Iterator<Item = OperatorTerm<C>> + 'a {
+        convert: impl Fn(C) -> W + 'a,
+    ) -> impl Iterator<Item = OperatorTerm<W>> + 'a
+    where
+        W: Clone + Zero + core::ops::Mul<Output = W> + Neg<Output = W> + 'a,
+    {
         let mut next = (!coefficient.is_zero()).then(|| vec![0; blocks.len()]);
         core::iter::from_fn(move || {
             while let Some(indices) = &mut next {
@@ -628,7 +637,7 @@ where
                 let mut negative = false;
                 for (block, &index) in blocks.iter().zip(indices.iter()) {
                     let term = &block.borrow().terms[index];
-                    coefficient = coefficient * term.coefficient.clone();
+                    coefficient = coefficient * convert(term.coefficient.clone());
                     for &(position, id) in &term.factors {
                         if self.primitives[id].odd {
                             for &(p, previous) in &factors {
